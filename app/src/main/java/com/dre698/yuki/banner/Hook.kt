@@ -80,6 +80,11 @@ class Hook : IXposedHookLoadPackage {
         val heightMode = cfg.getInt("heightMode", 0)
         val density = c.resources.displayMetrics.density
 
+        logo?.apply {
+            translationX = cfg.getInt("logoX", 0) * density
+            translationY = cfg.getInt("logoY", 0) * density
+        }
+
         // Settings mengisi teks setelah inflate, jadi nilai dipaksa ulang sebelum draw
         val enforce = ViewTreeObserver.OnPreDrawListener {
             var changed = false
@@ -91,7 +96,12 @@ class Hook : IXposedHookLoadPackage {
                     if (it.currentTextColor != textColor) { it.setTextColor(textColor); changed = true }
                 }
             }
+            root.byName<TextView>("os_number")?.let {
+                it.translationX = cfg.getInt("versionX", 0) * density
+                it.translationY = cfg.getInt("versionY", 0) * density
+            }
             val hidden = buildList {
+                if (cfg.getBoolean("hideVersion")) add("os_number")
                 if (cfg.getBoolean("hideButton")) add("bt_new_version_button")
                 if (cfg.getBoolean("hideTips")) { add("tv_new_version_tips"); add("iv_update_dot") }
             }

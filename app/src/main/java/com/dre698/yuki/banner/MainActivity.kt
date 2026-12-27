@@ -61,9 +61,12 @@ class MainActivity : ComponentActivity() {
                     if (mode == 1) Input("logoText", "Teks logo")
                     if (mode == 2) Picker("logo", "Pilih PNG") {}
                     if (mode < 2) ColorField("logoColor", "Warna logo (hex)")
+                    if (mode != 3) Position("logo")
                 }
                 Section("Teks") {
+                    Toggle("hideVersion", "Sembunyikan versi")
                     Input("version", "Teks versi (kosong = asli)")
+                    Position("version")
                     ColorField("textColor", "Warna teks (hex)")
                     Toggle("hideButton", "Sembunyikan tombol Update")
                     Toggle("hideTips", "Sembunyikan \"New version found\"")
@@ -110,6 +113,19 @@ class MainActivity : ComponentActivity() {
         var value by remember { mutableIntStateOf(prefs.getInt(key, default)) }
         Text("$label: $value")
         Slider(value.toFloat(), { value = it.toInt(); prefs.edit().putInt(key, value).apply() }, valueRange = range)
+    }
+
+    @Composable
+    private fun Position(prefix: String) {
+        var reset by remember { mutableIntStateOf(0) }
+        key(reset) {
+            Range("${prefix}X", "Geser horizontal (dp)", 0, -50f..250f)
+            Range("${prefix}Y", "Geser vertikal (dp)", 0, -100f..250f)
+        }
+        TextButton({
+            prefs.edit().remove("${prefix}X").remove("${prefix}Y").apply()
+            reset++
+        }) { Text("Reset posisi") }
     }
 
     @Composable
