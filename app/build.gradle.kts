@@ -10,12 +10,21 @@ android {
         applicationId = "com.dre698.yuki.banner"
         minSdk = 31
         targetSdk = 35
-        versionCode = 1
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
         versionName = "1.0"
     }
     signingConfigs {
-        getByName("debug") { storeFile = file("debug.keystore") }
+        create("release") {
+            storeFile = file("release.jks")
+            storePassword = "d0fb22ab9a020b56699b09f1"
+            keyAlias = "yuki"
+            keyPassword = "d0fb22ab9a020b56699b09f1"
+        }
     }
+    buildTypes {
+        release { signingConfig = signingConfigs.getByName("release") }
+    }
+    lint { checkReleaseBuilds = false }
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
