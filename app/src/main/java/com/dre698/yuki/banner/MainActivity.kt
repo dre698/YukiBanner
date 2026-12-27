@@ -104,6 +104,7 @@ class MainActivity : ComponentActivity() {
                             else -> {
                                 Toggle("hideButton", "Sembunyikan tombol Update")
                                 Toggle("hideTips", "Sembunyikan \"New version found\"")
+                                Debug()
                             }
                         }
                         Spacer(Modifier.height(96.dp))
@@ -344,6 +345,23 @@ class MainActivity : ComponentActivity() {
             Text(label, style = MaterialTheme.typography.titleMediumEmphasized)
             Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+
+    @Composable
+    private fun Debug() {
+        val info = remember {
+            val file = File(dataDir, "shared_prefs/cfg.xml")
+            val read = runCatching { "${file.readText().length} karakter" }.getOrElse { it.toString() }
+            listOf(
+                "uid=${android.os.Process.myUid()} pid=${android.os.Process.myPid()}",
+                "dir=$dataDir",
+                "cfg ada=${file.exists()} ukuran=${file.length()}",
+                "baca=$read",
+                "keys=${prefs.all.keys.sorted()}",
+                "bg=${File(filesDir, "bg").length()}",
+            ).joinToString("\n")
+        }
+        Item { Text(info, fontSize = 12.sp) }
     }
 
     private fun restartSettings() {
