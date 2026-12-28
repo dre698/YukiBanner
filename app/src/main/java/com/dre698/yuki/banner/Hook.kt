@@ -344,11 +344,17 @@ class Hook : IXposedHookLoadPackage {
             if (parent == null || !cfg.getBoolean(key)) return@mapNotNull null
             val drawable = decodeSticker(fetch(c, "sticker_$i", cfg)) ?: return@mapNotNull null
             val (w, h) = stickerSize(drawable)
-            val view = ImageView(c).apply {
+            val image = ImageView(c).apply {
                 setImageDrawable(drawable)
+                // turns around its own center, while the wrapper keeps the position and size
+                rotation = cfg.getInt("${key}Rotation", 0).toFloat()
                 scaleType = ImageView.ScaleType.FIT_XY
                 alpha = cfg.getInt("${key}Alpha", 100) / 100f
                 if (shadowed(key)) setRenderEffect(shadowEffect(density, blur(key), shade(key)))
+            }
+            val view = FrameLayout(c).apply {
+                clipChildren = false
+                addView(image, FrameLayout.LayoutParams(-1, -1))
             }
             val params = FrameLayout.LayoutParams((w * density).toInt(), (h * density).toInt(), Gravity.TOP or Gravity.LEFT)
             params.setMargins((stickerLeft(i) * density).toInt(), (16 * density).toInt(), 0, 0)
@@ -491,7 +497,7 @@ class Hook : IXposedHookLoadPackage {
         root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {
                 (bg.drawable as? AnimatedImageDrawable)?.start()
-                stickers.forEach { (_, view) -> (view.drawable as? AnimatedImageDrawable)?.start() }
+                stickers.forEach { (_, view) -> ((view.getChildAt(0) as ImageView).drawable as? AnimatedImageDrawable)?.start() }
                 v.viewTreeObserver.addOnPreDrawListener(enforce)
             }
             override fun onViewDetachedFromWindow(v: View) = v.viewTreeObserver.removeOnPreDrawListener(enforce)

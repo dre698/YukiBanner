@@ -57,6 +57,7 @@ internal fun MainActivity.StickerPreview(index: Int) {
     }
     val (w, h) = stickerSize(drawable)
     val scale = int("${key}Scale", 100) / 100f
+    val rotation = int("${key}Rotation").toFloat()
     val px = LocalDensity.current.density
     val shadow = if (bool("${key}Shadow", bool("shadow"))) {
         val shade = (color("${key}ShadowColor") ?: androidx.compose.ui.graphics.Color.Black)
@@ -66,6 +67,7 @@ internal fun MainActivity.StickerPreview(index: Int) {
     } else Modifier
     Box(
         Modifier.fillMaxSize().anchored(key, stickerLeft(index), 16, scale).size(w.dp, h.dp).draggable(key, scale)
+            .graphicsLayer { rotationZ = rotation }
             .alpha(int("${key}Alpha", 100) / 100f).then(shadow)
             .drawBehind {
                 frame
@@ -88,7 +90,10 @@ internal fun MainActivity.StickerList() {
             }
             Reveal(open) {
                 Picker("sticker_$i", "Change image", "PNG, GIF, or WebP", "image/*", { decodeSticker(it) != null }) {}
-                Item { Range("${key}Alpha", "Opacity (%)", 100, 0f..100f) }
+                Item {
+                    Range("${key}Alpha", "Opacity (%)", 100, 0f..100f)
+                    Range("${key}Rotation", "Rotation (°)", 0, -180f..180f)
+                }
                 ShadowSwitch(key)
                 Position(key)
                 Item(onClick = { removeSticker(i) }) {
