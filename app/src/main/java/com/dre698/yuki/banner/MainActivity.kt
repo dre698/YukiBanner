@@ -244,6 +244,10 @@ class MainActivity : ComponentActivity() {
                 Header(Icons.Rounded.Delete, "Remove dark image", "Use the main image in both modes")
             }
         }
+        Section("Video") {
+            Toggle("sound", "Video sound", "Plays while the banner is on screen", Icons.Rounded.PlayArrow)
+            if (bool("sound")) Item { Range("volume", "Volume (%)", 100, 0f..100f) }
+        }
         Section("Size and crop") {
             Item {
                 Header(Icons.Rounded.Menu, "Banner height", "Auto follows the image ratio")
@@ -511,6 +515,7 @@ class MainActivity : ComponentActivity() {
                                     it.style(
                                         int("cropZoom", 100) / 100f, int("cropX", 50) / 100f, int("cropY", 50) / 100f,
                                         int("opacity", 100), int("light"),
+                                        if (bool("sound")) int("volume", 100) else 0,
                                     )
                                 },
                             )

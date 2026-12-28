@@ -150,7 +150,7 @@ class Hook : IXposedHookLoadPackage {
             if (scrim > 0) parent.addView(View(c).apply { background = shade }, at + 1, ViewGroup.LayoutParams(-1, -1))
             player.style(
                 zoom, cfg.getInt("cropX", 50) / 100f, cfg.getInt("cropY", 50) / 100f,
-                cfg.getInt("opacity", 100), light,
+                cfg.getInt("opacity", 100), light, if (cfg.getBoolean("sound")) cfg.getInt("volume", 100) else 0,
             )
             bg.imageAlpha = 0
         }

@@ -41,19 +41,22 @@ fun videoInfo(file: File): VideoInfo? = retrieve(file) { r ->
     if (w <= 0 || h <= 0) null else VideoInfo(file, if (turned) h else w, if (turned) w else h)
 }
 
-// Muted loop. The player lives only while the view is attached
+// Looping video, muted unless sound is on. The player lives only while the view is attached
 class BannerVideo(context: Context, private val info: VideoInfo) : TextureView(context) {
     private var player: ExoPlayer? = null
     private var shown = true
     private var zoom = 1f
     private var cropX = .5f
     private var cropY = .5f
+    private var volume = 0f
 
     init {
         isOpaque = false
     }
 
-    fun style(zoom: Float, cropX: Float, cropY: Float, opacity: Int, light: Int) {
+    fun style(zoom: Float, cropX: Float, cropY: Float, opacity: Int, light: Int, sound: Int) {
+        volume = sound / 100f
+        applySound()
         this.zoom = zoom
         this.cropX = cropX
         this.cropY = cropY
@@ -64,6 +67,16 @@ class BannerVideo(context: Context, private val info: VideoInfo) : TextureView(c
                 Color.argb(abs(light) * 255 / 100, base, base, base), PorterDuff.Mode.SRC_ATOP)
         })
         crop()
+    }
+
+    // No audio focus is requested, so music that is already playing keeps going
+    private fun applySound() {
+        val p = player ?: return
+        p.volume = volume
+        // the audio track is only decoded when it can be heard
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, volume == 0f)
+            .build()
     }
 
     private fun crop() {
@@ -79,17 +92,13 @@ class BannerVideo(context: Context, private val info: VideoInfo) : TextureView(c
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         player = ExoPlayer.Builder(context).build().also {
-            it.volume = 0f
             it.repeatMode = Player.REPEAT_MODE_ONE
-            // muted, so the audio track is not decoded at all
-            it.trackSelectionParameters = it.trackSelectionParameters.buildUpon()
-                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
-                .build()
             it.setMediaItem(MediaItem.fromUri(Uri.fromFile(info.file)))
             it.setVideoTextureView(this)
             it.playWhenReady = shown
             it.prepare()
         }
+        applySound()
     }
 
     override fun onDetachedFromWindow() {
