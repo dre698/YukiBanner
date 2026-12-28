@@ -221,7 +221,11 @@ class MainActivity : ComponentActivity() {
         Section("Version") {
             Toggle("hideVersion", "Hide version", "Remove the version number", Icons.Rounded.Close)
             Item { Input("version", "Version text (empty = original)") }
-            Item { ColorField("textColor", "Text color") }
+            val follow = str("textColor") == "auto"
+            SwitchItem(Icons.Rounded.Favorite, "Match banner color", "Take the text color from the image", follow) {
+                put("textColor", if (follow) "" else "auto")
+            }
+            if (!follow) Item { ColorField("textColor", "Text color") }
         }
         Section("Position") { Position("version") }
     }
@@ -347,7 +351,8 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
-                    val textColor = color("textColor") ?: Color.White
+                    val textAuto = remember(bg) { bg?.let { Color(bannerColor(it)) } }
+                    val textColor = (if (str("textColor") == "auto") textAuto else color("textColor")) ?: Color.White
                     if (!bool("hideVersion")) {
                         Text(str("version").ifEmpty { "15.1.2" },
                             Modifier.fillMaxSize().anchored("version", 20, 79, 1f),

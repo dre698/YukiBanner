@@ -107,16 +107,16 @@ class Hook : IXposedHookLoadPackage {
             bg.setColorFilter(Color.argb(Math.abs(light) * 255 / 100, base, base, base), PorterDuff.Mode.SRC_ATOP)
         }
 
-        val logoColor = if (cfg.getString("logoColor") == "auto") {
-            bg.drawable?.let { d ->
-                val old = d.copyBounds()
-                val small = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
-                d.setBounds(0, 0, 96, 96)
-                d.draw(Canvas(small))
-                d.bounds = old
-                bannerColor(small)
-            }
-        } else parse(cfg.getString("logoColor"))
+        val auto = bg.drawable?.let { d ->
+            val old = d.copyBounds()
+            val small = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+            d.setBounds(0, 0, 96, 96)
+            d.draw(Canvas(small))
+            d.bounds = old
+            bannerColor(small)
+        }
+        fun resolve(value: String?) = if (value == "auto") auto else parse(value)
+        val logoColor = resolve(cfg.getString("logoColor"))
         val face = if (cfg.getBoolean("customFont")) {
             runCatching { Typeface.Builder(fetch(c, "font")).build() }.getOrNull()
         } else null
@@ -135,7 +135,7 @@ class Hook : IXposedHookLoadPackage {
         }
 
         val version = cfg.getString("version").orEmpty()
-        val textColor = parse(cfg.getString("textColor"))
+        val textColor = resolve(cfg.getString("textColor"))
         val heightMode = cfg.getInt("heightMode", 0)
         val density = c.resources.displayMetrics.density
 
