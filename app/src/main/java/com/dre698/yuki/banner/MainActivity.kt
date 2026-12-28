@@ -19,7 +19,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
@@ -35,7 +39,11 @@ import androidx.compose.ui.unit.sp
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
 import com.materialkolor.rememberDynamicColorScheme
+import org.json.JSONObject
 import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 
 class MainActivity : ComponentActivity() {
     private val prefs by lazy { getSharedPreferences("cfg", 0) }
@@ -104,6 +112,8 @@ class MainActivity : ComponentActivity() {
                             else -> {
                                 Toggle("hideButton", "Hide Update button")
                                 Toggle("hideTips", "Hide \"New version found\"")
+                                FontSection()
+                                BackupSection()
                                 Debug()
                             }
                         }
@@ -122,6 +132,10 @@ class MainActivity : ComponentActivity() {
             Text("Banner height")
             Segments(listOf("Auto", "Default", "Manual"), int("heightMode")) { put("heightMode", it) }
             if (int("heightMode") == 2) Range("height", "Height", 178, 100f..320f)
+        }
+        Item {
+            Range("cropX", "Crop horizontal (%)", 50, 0f..100f)
+            Range("cropY", "Crop vertical (%)", 50, 0f..100f)
         }
         Item {
             Range("light", "Darken / lighten", 0, -100f..100f)
@@ -200,6 +214,7 @@ class MainActivity : ComponentActivity() {
                         Image(
                             it.asImageBitmap(), null, Modifier.fillMaxSize(),
                             contentScale = ContentScale.Crop,
+                            alignment = BiasAlignment(int("cropX", 50) / 50f - 1f, int("cropY", 50) / 50f - 1f),
                             alpha = int("opacity", 100) / 100f,
                             colorFilter = if (light == 0) null else ColorFilter.tint(
                                 (if (light > 0) Color.White else Color.Black).copy(alpha = kotlin.math.abs(light) / 100f),
@@ -208,11 +223,21 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     val auto = remember(bg) { bg?.let { Color(bannerColor(it)) } }
+                    val customFont = bool("customFont")
+                    val family = remember(customFont, images) {
+                        if (customFont) typeface(File(filesDir, "font"))?.let { FontFamily(it) } else null
+                    }
+                    val logoScale = int("logoScale", 100) / 100f
                     val tint = if (str("logoColor") == "auto") auto else color("logoColor")
                     val logoAt = Modifier.offset((10 + int("logoX")).dp, (18 + int("logoY")).dp).size(128.dp, 48.dp)
+                        .graphicsLayer {
+                            scaleX = logoScale
+                            scaleY = logoScale
+                            transformOrigin = TransformOrigin(0f, 0f)
+                        }
                     if (mode == 1) {
                         Text(str("logoText"), logoAt, color = tint ?: Color.White,
-                            fontSize = 36.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                            fontSize = 36.sp, fontWeight = FontWeight.Bold, fontFamily = family, maxLines = 1, softWrap = false)
                     } else if (mode != 3) {
                         logo?.let {
                             Image(
@@ -225,11 +250,11 @@ class MainActivity : ComponentActivity() {
                     if (!bool("hideVersion")) {
                         Text(str("version").ifEmpty { "15.1.2" },
                             Modifier.offset((20 + int("versionX")).dp, (79 + int("versionY")).dp),
-                            color = textColor, fontSize = 12.sp)
+                            color = textColor, fontSize = (12 * int("versionScale", 100) / 100f).sp, fontFamily = family)
                     }
                     if (!bool("hideTips")) {
                         Text("● New version found", Modifier.offset(22.dp, 95.dp),
-                            color = textColor.copy(alpha = .7f), fontSize = 12.sp)
+                            color = textColor.copy(alpha = .7f), fontSize = 12.sp, fontFamily = family)
                     }
                     if (!bool("hideButton")) {
                         Text(
@@ -294,9 +319,10 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Position(prefix: String) {
         Item {
+            Range("${prefix}Scale", "Size (%)", 100, 50f..200f)
             Range("${prefix}X", "Horizontal offset", 0, -50f..250f)
             Range("${prefix}Y", "Vertical offset", 0, -100f..250f)
-            OutlinedButton({ put("${prefix}X", 0); put("${prefix}Y", 0) }) { Text("Reset position") }
+            OutlinedButton({ put("${prefix}X", 0); put("${prefix}Y", 0); put("${prefix}Scale", 100) }) { Text("Reset position and size") }
         }
     }
 
@@ -342,17 +368,31 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun Picker(name: String, label: String, hint: String, onDone: () -> Unit) {
+    private fun Picker(
+        name: String,
+        label: String,
+        hint: String,
+        mime: String = "image/*",
+        valid: (File) -> Boolean = { true },
+        onDone: () -> Unit,
+    ) {
         val launcher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
             if (uri != null) {
-                contentResolver.openInputStream(uri)?.use { input ->
-                    File(filesDir, name).outputStream().use { input.copyTo(it) }
-                }
-                onDone()
-                images++
+                val tmp = File(cacheDir, name)
+                val ok = runCatching {
+                    contentResolver.openInputStream(uri)!!.use { input ->
+                        tmp.outputStream().use { input.copyTo(it) }
+                    }
+                    valid(tmp).also { if (it) tmp.copyTo(File(filesDir, name), overwrite = true) }
+                }.getOrDefault(false)
+                tmp.delete()
+                if (ok) {
+                    onDone()
+                    images++
+                } else toast("Invalid file")
             }
         }
-        Item(onClick = { launcher.launch("image/*") }) {
+        Item(onClick = { launcher.launch(mime) }) {
             Text(label, style = MaterialTheme.typography.titleMediumEmphasized)
             Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -373,6 +413,63 @@ class MainActivity : ComponentActivity() {
             ).joinToString("\n")
         }
         Item { Text(info, fontSize = 12.sp) }
+    }
+
+    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+
+    private fun typeface(file: File) = runCatching { android.graphics.Typeface.Builder(file).build() }.getOrNull()
+
+    @Composable
+    private fun FontSection() {
+        Picker("font", "Choose font", "TTF or OTF, for version and logo text", "*/*", { typeface(it) != null }) {
+            put("customFont", true)
+        }
+        if (bool("customFont")) Item(onClick = { put("customFont", false) }) { Text("Use default font") }
+    }
+
+    @Composable
+    private fun BackupSection() {
+        val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+            if (uri != null) toast(if (runCatching { backup(uri) }.isSuccess) "Backup saved" else "Backup failed")
+        }
+        val load = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) toast(if (runCatching { restore(uri) }.isSuccess) "Settings restored" else "Restore failed")
+        }
+        Item(onClick = { save.launch("yukibanner-backup.zip") }) { Text("Back up settings") }
+        Item(onClick = { load.launch(arrayOf("application/zip")) }) { Text("Restore settings") }
+    }
+
+    private val assets = listOf("bg", "logo", "font")
+
+    private fun backup(uri: android.net.Uri) {
+        ZipOutputStream(contentResolver.openOutputStream(uri, "wt")!!).use { zip ->
+            zip.putNextEntry(ZipEntry("config.json"))
+            zip.write(JSONObject(prefs.all).toString().toByteArray())
+            assets.map { File(filesDir, it) }.filter { it.exists() }.forEach { file ->
+                zip.putNextEntry(ZipEntry(file.name))
+                file.inputStream().use { it.copyTo(zip) }
+            }
+        }
+    }
+
+    private fun restore(uri: android.net.Uri) {
+        val dir = File(cacheDir, "restore").apply { deleteRecursively(); mkdirs() }
+        ZipInputStream(contentResolver.openInputStream(uri)!!).use { zip ->
+            generateSequence { zip.nextEntry }.forEach { entry ->
+                if (entry.name == "config.json" || entry.name in assets) {
+                    File(dir, entry.name).outputStream().use { zip.copyTo(it) }
+                }
+            }
+        }
+        val json = JSONObject(File(dir, "config.json").readText())
+        assets.forEach { name ->
+            File(dir, name).takeIf { it.exists() }?.copyTo(File(filesDir, name), overwrite = true)
+        }
+        prefs.edit().clear().apply()
+        json.keys().forEach { put(it, json.get(it)) }
+        rev++
+        images++
+        dir.deleteRecursively()
     }
 
     private fun restartSettings() {

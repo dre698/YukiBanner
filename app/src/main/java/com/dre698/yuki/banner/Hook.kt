@@ -65,7 +65,7 @@ class Hook : IXposedHookLoadPackage {
         }
     }
 
-    private fun bitmap(c: Context, name: String): Bitmap? {
+    private fun fetch(c: Context, name: String): File {
         val file = File(store(c).filesDir, "yukibanner_$name")
         runCatching {
             c.contentResolver.openInputStream(Uri.parse("$uri/$name"))?.use { input ->
@@ -73,14 +73,16 @@ class Hook : IXposedHookLoadPackage {
                 tmp.outputStream().use { input.copyTo(it) }
                 tmp.renameTo(file)
             }
-        }.onFailure { XposedBridge.log("YukiBanner: image $name from cache: $it") }
-        return BitmapFactory.decodeFile(file.path)
+        }.onFailure { XposedBridge.log("YukiBanner: $name from cache: $it") }
+        return file
     }
 
-    private fun textBitmap(text: String, color: Int) = Paint(Paint.ANTI_ALIAS_FLAG).let { paint ->
+    private fun bitmap(c: Context, name: String): Bitmap? = BitmapFactory.decodeFile(fetch(c, name).path)
+
+    private fun textBitmap(text: String, color: Int, face: Typeface?) = Paint(Paint.ANTI_ALIAS_FLAG).let { paint ->
         paint.textSize = 120f
         paint.color = color
-        paint.typeface = Typeface.DEFAULT_BOLD
+        paint.typeface = face ?: Typeface.DEFAULT_BOLD
         val w = paint.measureText(text).toInt().coerceAtLeast(1)
         val h = (paint.fontMetrics.descent - paint.fontMetrics.ascent).toInt()
         Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
@@ -97,7 +99,7 @@ class Hook : IXposedHookLoadPackage {
         val card = root.byName<View>("os_version_card") ?: return
 
         if (cfg.getBoolean("customBg")) bitmap(c, "bg")?.let { bg.setImageBitmap(it) }
-        bg.scaleType = ImageView.ScaleType.CENTER_CROP
+        bg.scaleType = ImageView.ScaleType.MATRIX
         bg.imageAlpha = cfg.getInt("opacity", 100) * 255 / 100
         val light = cfg.getInt("light", 0)
         if (light != 0) {
@@ -115,10 +117,14 @@ class Hook : IXposedHookLoadPackage {
                 bannerColor(small)
             }
         } else parse(cfg.getString("logoColor"))
+        val face = if (cfg.getBoolean("customFont")) {
+            runCatching { Typeface.Builder(fetch(c, "font")).build() }.getOrNull()
+        } else null
+
         when (cfg.getInt("logoMode", 0)) {
             0 -> logoColor?.let { logo?.setColorFilter(it, PorterDuff.Mode.SRC_IN) }
             1 -> logo?.apply {
-                setImageBitmap(textBitmap(cfg.getString("logoText") ?: "", logoColor ?: Color.WHITE))
+                setImageBitmap(textBitmap(cfg.getString("logoText") ?: "", logoColor ?: Color.WHITE, face))
                 scaleType = ImageView.ScaleType.FIT_START
             }
             2 -> logo?.apply {
@@ -134,6 +140,10 @@ class Hook : IXposedHookLoadPackage {
         val density = c.resources.displayMetrics.density
 
         logo?.apply {
+            pivotX = 0f
+            pivotY = 0f
+            scaleX = cfg.getInt("logoScale", 100) / 100f
+            scaleY = scaleX
             translationX = cfg.getInt("logoX", 0) * density
             translationY = cfg.getInt("logoY", 0) * density
         }
@@ -150,8 +160,17 @@ class Hook : IXposedHookLoadPackage {
                 }
             }
             root.byName<TextView>("os_number")?.let {
+                it.pivotX = 0f
+                it.pivotY = 0f
+                it.scaleX = cfg.getInt("versionScale", 100) / 100f
+                it.scaleY = it.scaleX
                 it.translationX = cfg.getInt("versionX", 0) * density
                 it.translationY = cfg.getInt("versionY", 0) * density
+            }
+            if (face != null) listOf("os_number", "os_base", "tv_new_version_tips").forEach { id ->
+                root.byName<TextView>(id)?.let {
+                    if (it.typeface != face) { it.typeface = face; changed = true }
+                }
             }
             val hidden = buildList {
                 if (cfg.getBoolean("hideVersion")) add("os_number")
@@ -172,6 +191,18 @@ class Hook : IXposedHookLoadPackage {
             if (target > 0 && card.layoutParams.height != target) {
                 card.layoutParams = card.layoutParams.apply { height = target }
                 changed = true
+            }
+            val image = bg.drawable
+            if (image != null && bg.width > 0 && image.intrinsicWidth > 0) {
+                val s = maxOf(bg.width / image.intrinsicWidth.toFloat(), bg.height / image.intrinsicHeight.toFloat())
+                val matrix = Matrix().apply {
+                    setScale(s, s)
+                    postTranslate(
+                        (bg.width - image.intrinsicWidth * s) * cfg.getInt("cropX", 50) / 100f,
+                        (bg.height - image.intrinsicHeight * s) * cfg.getInt("cropY", 50) / 100f,
+                    )
+                }
+                if (bg.imageMatrix != matrix) { bg.imageMatrix = matrix; changed = true }
             }
             !changed
         }
