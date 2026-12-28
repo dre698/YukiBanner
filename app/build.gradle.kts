@@ -38,4 +38,5 @@ dependencies {
     implementation("androidx.compose.material3:material3:1.5.0-alpha04")
     implementation("androidx.activity:activity-compose:1.11.0")
     implementation("com.materialkolor:material-kolor:3.0.1")
+    implementation("androidx.compose.material:material-icons-core:1.7.8")
 }

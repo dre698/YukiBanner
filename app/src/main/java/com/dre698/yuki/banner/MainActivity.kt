@@ -12,7 +12,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -68,56 +72,72 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
+            val custom = bool("customBg")
+            val seed = remember(custom, images) {
+                load("bg", custom, "tran_bg_os_version")?.let(::bannerColor) ?: android.graphics.Color.WHITE
+            }
             val scheme = rememberDynamicColorScheme(
-                seedColor = colorResource(android.R.color.system_accent1_500),
+                seedColor = Color(seed),
                 isDark = isSystemInDarkTheme(),
-                style = PaletteStyle.Expressive,
+                style = if (seed == android.graphics.Color.WHITE) PaletteStyle.Monochrome
+                else PaletteStyle.entries.firstOrNull { it.name == str("style") } ?: PaletteStyle.TonalSpot,
                 specVersion = ColorSpec.SpecVersion.SPEC_2025,
             )
-            MaterialExpressiveTheme(colorScheme = scheme) { Screen() }
+            MaterialExpressiveTheme(colorScheme = scheme, typography = roundedTypography()) { Screen() }
         }
     }
 
     @Composable
     private fun Screen() {
         var tab by remember { mutableIntStateOf(0) }
-        val bar = MaterialTheme.colorScheme.surfaceContainer
-        Scaffold(
-            containerColor = bar,
-            topBar = {
-                TopAppBar(
-                    title = { Text("YukiBanner", style = MaterialTheme.typography.headlineMediumEmphasized) },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = bar),
-                )
-            },
-            floatingActionButton = {
-                ExtendedFloatingActionButton(onClick = ::restartSettings) { Text("Restart Settings") }
-            },
-        ) { pad ->
-            Column(Modifier.padding(pad).padding(horizontal = 16.dp)) {
-                Preview()
-                Spacer(Modifier.height(12.dp))
-                Segments(listOf("Banner", "Logo", "Version", "More"), tab) { tab = it }
-                Spacer(Modifier.height(12.dp))
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.systemBarsPadding().imePadding()) {
+                Row(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("YukiBanner", Modifier.weight(1f),
+                        style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    FilledTonalIconButton(::restartSettings, Modifier.size(48.dp)) {
+                        Icon(Icons.Rounded.Refresh, "Restart Settings")
+                    }
+                }
+                Box(Modifier.padding(horizontal = 16.dp)) { Preview() }
                 key(tab) {
-                    Column(
-                        Modifier.weight(1f).verticalScroll(rememberScrollState())
-                            .clip(RoundedCornerShape(24.dp)),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
                         when (tab) {
                             0 -> BannerTab()
                             1 -> LogoTab()
                             2 -> VersionTab()
-                            else -> {
-                                Toggle("hideButton", "Hide Update button")
-                                Toggle("hideTips", "Hide \"New version found\"")
-                                FontSection()
-                                BackupSection()
-                                Debug()
-                            }
+                            else -> MoreTab()
                         }
-                        Spacer(Modifier.height(96.dp))
+                        Spacer(Modifier.height(16.dp))
+                    }
+                }
+                NavBar(tab) { tab = it }
+            }
+        }
+    }
+
+    @Composable
+    private fun NavBar(selected: Int, onSelect: (Int) -> Unit) {
+        val items = listOf(
+            "Banner" to Icons.Rounded.Home, "Logo" to Icons.Rounded.Star,
+            "Version" to Icons.Rounded.Info, "More" to Icons.Rounded.Settings,
+        )
+        val s = MaterialTheme.colorScheme
+        Surface(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), RoundedCornerShape(36.dp), s.surfaceContainer) {
+            Row(Modifier.fillMaxWidth().padding(6.dp)) {
+                items.forEachIndexed { i, (label, icon) ->
+                    val on = i == selected
+                    val weight by animateFloatAsState(if (on) 2f else 1f, label = "nav")
+                    Row(
+                        Modifier.weight(weight).height(52.dp).clip(CircleShape)
+                            .background(if (on) s.secondaryContainer else Color.Transparent)
+                            .clickable { onSelect(i) },
+                        Arrangement.Center, Alignment.CenterVertically,
+                    ) {
+                        val tint = if (on) s.onSecondaryContainer else s.onSurfaceVariant
+                        Icon(icon, label, tint = tint)
+                        if (on) Text(label, Modifier.padding(start = 8.dp), color = tint,
+                            fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
             }
@@ -125,50 +145,106 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
+    private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+        Text(title, Modifier.padding(start = 12.dp, top = 16.dp, bottom = 8.dp),
+            MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        Column(Modifier.clip(RoundedCornerShape(24.dp)), Arrangement.spacedBy(2.dp), content = content)
+    }
+
+    @Composable
+    private fun Header(icon: ImageVector, title: String, subtitle: String, trailing: @Composable () -> Unit = {}) {
+        val s = MaterialTheme.colorScheme
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(s.secondaryContainer), Alignment.Center) {
+                Icon(icon, null, Modifier.size(22.dp), s.onSecondaryContainer)
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+                Text(title, fontWeight = FontWeight.SemiBold)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = s.onSurfaceVariant)
+            }
+            trailing()
+        }
+    }
+
+    @Composable
     private fun BannerTab() {
-        Picker("bg", "Choose image", "From gallery") { put("customBg", true) }
-        if (bool("customBg")) Item(onClick = { put("customBg", false); images++ }) { Text("Use default image") }
-        Item {
-            Text("Banner height")
-            Segments(listOf("Auto", "Default", "Manual"), int("heightMode")) { put("heightMode", it) }
-            if (int("heightMode") == 2) Range("height", "Height", 178, 100f..320f)
+        Section("Image") {
+            Picker("bg", "Choose image", "From gallery") { put("customBg", true) }
+            if (bool("customBg")) Item(onClick = { put("customBg", false); images++ }) {
+                Header(Icons.Rounded.Delete, "Use default image", "Remove your picture")
+            }
         }
-        Item {
-            Range("cropX", "Crop horizontal (%)", 50, 0f..100f)
-            Range("cropY", "Crop vertical (%)", 50, 0f..100f)
+        Section("Size and crop") {
+            Item {
+                Header(Icons.Rounded.Menu, "Banner height", "Auto follows the image ratio")
+                Segments(listOf("Auto", "Default", "Manual"), int("heightMode")) { put("heightMode", it) }
+                if (int("heightMode") == 2) Range("height", "Height", 178, 100f..320f)
+            }
+            Item {
+                Range("cropX", "Crop horizontal (%)", 50, 0f..100f)
+                Range("cropY", "Crop vertical (%)", 50, 0f..100f)
+            }
         }
-        Item {
-            Range("light", "Darken / lighten", 0, -100f..100f)
-            Range("opacity", "Opacity", 100, 0f..100f)
+        Section("Adjust") {
+            Item {
+                Range("light", "Darken / lighten", 0, -100f..100f)
+                Range("opacity", "Opacity", 100, 0f..100f)
+            }
         }
     }
 
     @Composable
     private fun LogoTab() {
         val mode = int("logoMode")
-        Item { Segments(listOf("XOS", "Text", "PNG", "Off"), mode) { put("logoMode", it) } }
-        if (mode == 1) Item { Input("logoText", "Logo text") }
-        if (mode == 2) Picker("logo", "Choose PNG", "Recommended ratio 8:3") {}
+        Section("Logo") {
+            Item {
+                Header(Icons.Rounded.Star, "Logo type", "What sits at the top of the banner")
+                Segments(listOf("XOS", "Text", "PNG", "Off"), mode) { put("logoMode", it) }
+            }
+            if (mode == 1) Item { Input("logoText", "Logo text") }
+            if (mode == 2) Picker("logo", "Choose PNG", "Recommended ratio 8:3") {}
+        }
         if (mode < 2) {
             val follow = str("logoColor") == "auto"
-            val toggle = { put("logoColor", if (follow) "" else "auto") }
-            Item(onClick = toggle) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Match banner color", Modifier.weight(1f))
-                    Switch(follow, { toggle() })
+            Section("Color") {
+                SwitchItem(Icons.Rounded.Favorite, "Match banner color", "Take the logo color from the image", follow) {
+                    put("logoColor", if (follow) "" else "auto")
                 }
+                if (!follow) Item { ColorField("logoColor", "Logo color") }
             }
-            if (!follow) Item { ColorField("logoColor", "Logo color") }
         }
-        if (mode != 3) Position("logo")
+        if (mode != 3) Section("Position") { Position("logo") }
     }
 
     @Composable
     private fun VersionTab() {
-        Toggle("hideVersion", "Hide version")
-        Item { Input("version", "Version text (empty = original)") }
-        Item { ColorField("textColor", "Text color") }
-        Position("version")
+        Section("Version") {
+            Toggle("hideVersion", "Hide version", "Remove the version number", Icons.Rounded.Close)
+            Item { Input("version", "Version text (empty = original)") }
+            Item { ColorField("textColor", "Text color") }
+        }
+        Section("Position") { Position("version") }
+    }
+
+    @Composable
+    private fun MoreTab() {
+        Section("Card") {
+            Toggle("hideButton", "Hide Update button", "Remove the button on the card", Icons.Rounded.Close)
+            Toggle("hideTips", "Hide \"New version found\"", "Remove the hint and dot", Icons.Rounded.Notifications)
+        }
+        Section("App") {
+            Item {
+                Header(Icons.Rounded.Edit, "Color style", "How strongly the banner colors show")
+                val styles = listOf(PaletteStyle.TonalSpot, PaletteStyle.Vibrant, PaletteStyle.Expressive, PaletteStyle.FruitSalad)
+                val current = styles.indexOfFirst { it.name == str("style") }.coerceAtLeast(0)
+                styles.chunked(2).forEachIndexed { row, pair ->
+                    Segments(pair.map { it.name }, current - row * 2) { put("style", styles[row * 2 + it].name) }
+                }
+            }
+            FontSection()
+        }
+        Section("Backup") { BackupSection() }
+        Section("Debug") { Debug() }
     }
 
     private fun load(name: String, custom: Boolean, fallback: String): Bitmap? = runCatching {
@@ -237,7 +313,7 @@ class MainActivity : ComponentActivity() {
                         }
                     if (mode == 1) {
                         Text(str("logoText"), logoAt, color = tint ?: Color.White,
-                            fontSize = 36.sp, fontWeight = FontWeight.Bold, fontFamily = family, maxLines = 1, softWrap = false)
+                            fontSize = 36.sp, fontWeight = FontWeight.Bold, fontFamily = family ?: FontFamily.Default, maxLines = 1, softWrap = false)
                     } else if (mode != 3) {
                         logo?.let {
                             Image(
@@ -250,11 +326,11 @@ class MainActivity : ComponentActivity() {
                     if (!bool("hideVersion")) {
                         Text(str("version").ifEmpty { "15.1.2" },
                             Modifier.offset((20 + int("versionX")).dp, (79 + int("versionY")).dp),
-                            color = textColor, fontSize = (12 * int("versionScale", 100) / 100f).sp, fontFamily = family)
+                            color = textColor, fontSize = (12 * int("versionScale", 100) / 100f).sp, fontFamily = family ?: FontFamily.Default)
                     }
                     if (!bool("hideTips")) {
                         Text("● New version found", Modifier.offset(22.dp, 95.dp),
-                            color = textColor.copy(alpha = .7f), fontSize = 12.sp, fontFamily = family)
+                            color = textColor.copy(alpha = .7f), fontSize = 12.sp, fontFamily = family ?: FontFamily.Default)
                     }
                     if (!bool("hideButton")) {
                         Text(
@@ -262,7 +338,7 @@ class MainActivity : ComponentActivity() {
                             Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 20.dp)
                                 .background(Color.White.copy(alpha = .35f), CircleShape)
                                 .padding(horizontal = 16.dp, vertical = 7.dp),
-                            color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                            color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Default,
                         )
                     }
                 }
@@ -272,13 +348,9 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun Item(onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(4.dp),
-            color = MaterialTheme.colorScheme.surfaceBright,
-        ) {
+        Surface(Modifier.fillMaxWidth(), RoundedCornerShape(4.dp), MaterialTheme.colorScheme.surfaceContainer) {
             Column(
-                Modifier.clickable(enabled = onClick != null) { onClick?.invoke() }.padding(16.dp),
+                Modifier.clickable(enabled = onClick != null) { onClick?.invoke() }.padding(horizontal = 20.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 content = content,
             )
@@ -287,18 +359,13 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun Segments(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-        Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             labels.forEachIndexed { i, label ->
                 ToggleButton(
                     checked = selected == i,
                     onCheckedChange = { onSelect(i) },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).height(48.dp),
                     contentPadding = PaddingValues(horizontal = 4.dp),
-                    shapes = when (i) {
-                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                        labels.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                    },
                 ) { Text(label, maxLines = 1) }
             }
         }
@@ -307,10 +374,12 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Range(key: String, label: String, default: Int, range: ClosedFloatingPointRange<Float>) {
         val value = int(key, default)
+        val s = MaterialTheme.colorScheme
         Column {
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                Text(label)
-                Text("$value", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                Text(label, fontWeight = FontWeight.SemiBold)
+                Text("$value", Modifier.background(s.secondaryContainer, CircleShape).padding(horizontal = 14.dp, vertical = 6.dp),
+                    s.onSecondaryContainer, style = MaterialTheme.typography.labelLarge)
             }
             Slider(value.toFloat(), { put(key, it.toInt()) }, valueRange = range)
         }
@@ -322,7 +391,9 @@ class MainActivity : ComponentActivity() {
             Range("${prefix}Scale", "Size (%)", 100, 50f..200f)
             Range("${prefix}X", "Horizontal offset", 0, -50f..250f)
             Range("${prefix}Y", "Vertical offset", 0, -100f..250f)
-            OutlinedButton({ put("${prefix}X", 0); put("${prefix}Y", 0); put("${prefix}Scale", 100) }) { Text("Reset position and size") }
+            FilledTonalButton({ put("${prefix}X", 0); put("${prefix}Y", 0); put("${prefix}Scale", 100) }) {
+                Text("Reset position and size")
+            }
         }
     }
 
@@ -335,7 +406,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun ColorField(key: String, label: String) {
         val current = str(key)
-        Text(label)
+        Text(label, fontWeight = FontWeight.SemiBold)
         Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
             listOf("", "FFFFFF", "000000", "FF80AB", "B388FF", "82B1FF", "69F0AE", "FFD740", "FF8A65").forEach { hex ->
                 val fill = if (hex.isEmpty()) MaterialTheme.colorScheme.surfaceContainerHighest
@@ -357,14 +428,20 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun Toggle(key: String, label: String) {
-        val value = bool(key)
-        Item(onClick = { put(key, !value) }) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(label, Modifier.weight(1f))
-                Switch(value, { put(key, it) })
+    private fun SwitchItem(icon: ImageVector, title: String, subtitle: String, checked: Boolean, toggle: () -> Unit) {
+        Item(onClick = toggle) {
+            Header(icon, title, subtitle) {
+                Switch(checked, { toggle() }, thumbContent = {
+                    Icon(if (checked) Icons.Rounded.Check else Icons.Rounded.Close, null, Modifier.size(16.dp))
+                })
             }
         }
+    }
+
+    @Composable
+    private fun Toggle(key: String, title: String, subtitle: String, icon: ImageVector) {
+        val value = bool(key)
+        SwitchItem(icon, title, subtitle, value) { put(key, !value) }
     }
 
     @Composable
@@ -393,8 +470,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         Item(onClick = { launcher.launch(mime) }) {
-            Text(label, style = MaterialTheme.typography.titleMediumEmphasized)
-            Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Header(Icons.Rounded.Add, label, hint)
         }
     }
 
@@ -424,7 +500,7 @@ class MainActivity : ComponentActivity() {
         Picker("font", "Choose font", "TTF or OTF, for version and logo text", "*/*", { typeface(it) != null }) {
             put("customFont", true)
         }
-        if (bool("customFont")) Item(onClick = { put("customFont", false) }) { Text("Use default font") }
+        if (bool("customFont")) Item(onClick = { put("customFont", false) }) { Header(Icons.Rounded.Delete, "Use default font", "Remove your font") }
     }
 
     @Composable
@@ -435,8 +511,8 @@ class MainActivity : ComponentActivity() {
         val load = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) toast(if (runCatching { restore(uri) }.isSuccess) "Settings restored" else "Restore failed")
         }
-        Item(onClick = { save.launch("yukibanner-backup.zip") }) { Text("Back up settings") }
-        Item(onClick = { load.launch(arrayOf("application/zip")) }) { Text("Restore settings") }
+        Item(onClick = { save.launch("yukibanner-backup.zip") }) { Header(Icons.Rounded.Share, "Back up settings", "Save everything to a zip") }
+        Item(onClick = { load.launch(arrayOf("application/zip")) }) { Header(Icons.Rounded.Refresh, "Restore settings", "Load a backup zip") }
     }
 
     private val assets = listOf("bg", "logo", "font")
