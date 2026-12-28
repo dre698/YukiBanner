@@ -2,6 +2,15 @@
 
 LSPosed module that customizes the XOS banner in **Settings** (Infinix).
 
+## Screenshots
+
+<p align="center">
+  <img src="screenshots/settings-1.png" alt="Custom banner in Settings" width="24%">
+  <img src="screenshots/settings-2.png" alt="Another banner in Settings" width="24%">
+  <img src="screenshots/app-banner.png" alt="Banner tab" width="24%">
+  <img src="screenshots/app-logo.png" alt="Logo tab" width="24%">
+</p>
+
 ## Features
 
 - Custom banner: image, GIF/WebP or MP4 video, with light/dark variants
