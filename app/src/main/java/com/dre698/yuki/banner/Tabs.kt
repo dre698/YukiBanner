@@ -113,9 +113,17 @@ internal fun MainActivity.NavBar(selected: Int, onSelect: (Int) -> Unit) {
 @Composable
 internal fun MainActivity.BannerTab() {
     Section("Image") {
-        Picker("bg", "Choose image", "Photo, GIF, WebP, or video", "*/*", { decodeBanner(it) != null || videoInfo(it) != null }) { put("customBg", true) }
-        Reveal(bool("customBg")) { Item(onClick = { put("customBg", false); images++ }) {
-            Header(Icons.Rounded.Delete, "Use default image", "Remove your picture")
+        val dark = isSystemInDarkTheme()
+        Picker("bg", "Choose image", "Photo, GIF, WebP, or video", "*/*", { decodeBanner(it) != null || videoInfo(it) != null }) {
+            put("customBg", true)
+            put("slideshow", false)
+            if (dark && bool("customNight")) toast("Dark image is active, remove it to see this one")
+        }
+        // Slideshow and dark image override the main one, so going back to default turns them off too
+        Reveal(bool("customBg") || bool("slideshow") || (dark && bool("customNight"))) { Item(onClick = {
+            put("customBg", false); put("slideshow", false); put("customNight", false); images++
+        }) {
+            Header(Icons.Rounded.Delete, "Use default image", "Also turns off slideshow and dark image")
         } }
     }
     Section("Dark mode image") {
