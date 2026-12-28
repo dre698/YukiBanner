@@ -312,6 +312,11 @@ class Hook : IXposedHookLoadPackage {
         val actionColor = resolve(cfg.getString("buttonColor"))
         val actionScale = cfg.getInt("buttonScale", 100) / 100f
         if (actionColor != null) action?.backgroundTintList = ColorStateList.valueOf(actionColor)
+        // Only touched when chosen, so the stock button font stays otherwise
+        if (cfg.containsKey("buttonBold") || cfg.containsKey("buttonItalic")) (action as? TextView)?.let {
+            it.typeface = Typeface.create(Typeface.DEFAULT, fontStyle(cfg, "button", true))
+        }
+        val actionAlpha = cfg.getInt("buttonAlpha", 100) / 100f
         val moveAction = listOf("X", "Y", "AnchorX", "AnchorY").any { cfg.getInt("button$it", 0) != 0 } || actionScale != 1f
         val extra = addExtra(card, cfg, resolve(cfg.getString("extraColor")), face)
         extra?.typeface = Typeface.create(face ?: Typeface.DEFAULT, fontStyle(cfg, "extra", true))
@@ -420,6 +425,7 @@ class Hook : IXposedHookLoadPackage {
                 val on = actionColor?.let { color -> if (Color.luminance(color) > .5f) Color.BLACK else Color.WHITE }
                 if (on != null && it.currentTextColor != on) { it.setTextColor(on); changed = true }
             }
+            if (actionAlpha != 1f) action?.let { if (it.alpha != actionAlpha) { it.alpha = actionAlpha; changed = true } }
             action?.takeIf { moveAction && it.width > 0 }?.let {
                 it.pivotX = 0f
                 it.pivotY = 0f

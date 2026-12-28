@@ -38,6 +38,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.*
@@ -45,6 +46,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.draw.alpha
@@ -103,6 +106,20 @@ class MainActivity : ComponentActivity() {
     private var rev by mutableIntStateOf(0)
     private var images by mutableIntStateOf(0)
 
+    // One entry per finished drag or pinch, holding the values from before it
+    private val history = mutableStateListOf<Map<String, Int>>()
+    private val expanded = mutableStateMapOf<String, Boolean>()
+    private var cropRecorded = false
+
+    private fun record(vararg values: Pair<String, Int>) {
+        history.add(values.associate { (key, default) -> key to prefs.getInt(key, default) })
+        if (history.size > 30) history.removeAt(0)
+    }
+
+    private fun undo() {
+        if (history.isNotEmpty()) history.removeAt(history.lastIndex).forEach { (key, value) -> put(key, value) }
+    }
+
     private fun int(k: String, d: Int = 0): Int { rev; return prefs.getInt(k, d) }
     private fun bool(k: String, d: Boolean = false): Boolean { rev; return prefs.getBoolean(k, d) }
     private fun str(k: String): String { rev; return prefs.getString(k, "").orEmpty() }
@@ -148,6 +165,7 @@ class MainActivity : ComponentActivity() {
         var x = 0f
         var y = 0f
         detectDragGestures(onDragStart = {
+            record("${prefix}X" to 0, "${prefix}Y" to 0)
             x = prefs.getInt("${prefix}X", 0).toFloat()
             y = prefs.getInt("${prefix}Y", 0).toFloat()
         }) { change, drag ->
@@ -167,6 +185,11 @@ class MainActivity : ComponentActivity() {
                 Row(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("YukiBanner", Modifier.weight(1f),
                         style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    AnimatedVisibility(history.isNotEmpty(), enter = expandHorizontally() + fadeIn(), exit = shrinkHorizontally() + fadeOut()) {
+                        FilledTonalIconButton(::undo, Modifier.padding(end = 8.dp).size(48.dp)) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Undo move")
+                        }
+                    }
                     FilledTonalIconButton(::restartSettings, Modifier.size(48.dp)) {
                         Icon(Icons.Rounded.Refresh, "Restart Settings")
                     }
@@ -354,12 +377,20 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun TextStyleOptions(colorKey: String, prefix: String) {
         val follow = str(colorKey) == "auto"
-        SwitchItem(Icons.Rounded.Favorite, "Match banner color", "Take the text color from the image", follow) {
-            put(colorKey, if (follow) "" else "auto")
+        val open = expanded[prefix] == true
+        Item(onClick = { expanded[prefix] = !open }) {
+            Header(Icons.Rounded.Edit, "Style", "Color, look, and position") {
+                Icon(if (open) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, if (open) "Collapse" else "Expand")
+            }
         }
-        Reveal(!follow) { Item { ColorField(colorKey, "Text color") } }
-        TextLook(prefix)
-        Position(prefix)
+        Reveal(open) {
+            SwitchItem(Icons.Rounded.Favorite, "Match banner color", "Take the text color from the image", follow) {
+                put(colorKey, if (follow) "" else "auto")
+            }
+            Reveal(!follow) { Item { ColorField(colorKey, "Text color") } }
+            TextLook(prefix)
+            Position(prefix)
+        }
     }
 
     @Composable
@@ -391,6 +422,7 @@ class MainActivity : ComponentActivity() {
                     Input("buttonText", "Button text (empty = original)")
                     ColorChoice("buttonColor", "Button color")
                 }
+                TextLook("button", true)
                 Position("button")
             }
         }
@@ -590,25 +622,38 @@ class MainActivity : ComponentActivity() {
         runCatching { Color(android.graphics.Color.parseColor("#" + it.removePrefix("#"))) }.getOrNull()
     }
 
-    private fun Modifier.cropGesture(width: Int, height: Int) = pointerInput(width, height) {
-        var zoom = prefs.getInt("cropZoom", 100).toFloat()
-        var x = prefs.getInt("cropX", 50).toFloat()
-        var y = prefs.getInt("cropY", 50).toFloat()
-        // the sliders may have changed a value since the last gesture
-        fun sync(value: Float, key: String, default: Int) =
-            prefs.getInt(key, default).let { if (kotlin.math.abs(value - it) >= 1f) it.toFloat() else value }
-        detectTransformGestures { _, pan, change, _ ->
-            zoom = (sync(zoom, "cropZoom", 100) * change).coerceIn(100f, 300f)
-            x = sync(x, "cropX", 50)
-            y = sync(y, "cropY", 50)
-            val scale = maxOf(size.width / width.toFloat(), size.height / height.toFloat()) * zoom / 100f
-            val overX = size.width - width * scale
-            val overY = size.height - height * scale
-            if (overX < -1f) x = (x + pan.x / overX * 100f).coerceIn(0f, 100f)
-            if (overY < -1f) y = (y + pan.y / overY * 100f).coerceIn(0f, 100f)
-            put("cropZoom", (zoom + .5f).toInt())
-            put("cropX", (x + .5f).toInt())
-            put("cropY", (y + .5f).toInt())
+    private fun Modifier.cropGesture(width: Int, height: Int): Modifier {
+        // a new touch starts a new undo step
+        return pointerInput(width, height) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                cropRecorded = false
+            }
+        }.pointerInput(width, height) {
+            var zoom = prefs.getInt("cropZoom", 100).toFloat()
+            var x = prefs.getInt("cropX", 50).toFloat()
+            var y = prefs.getInt("cropY", 50).toFloat()
+            // the sliders may have changed a value since the last gesture
+            fun sync(value: Float, key: String, default: Int) =
+                prefs.getInt(key, default).let { if (kotlin.math.abs(value - it) >= 1f) it.toFloat() else value }
+            detectTransformGestures { _, pan, change, _ ->
+                if (!cropRecorded) {
+                    record("cropZoom" to 100, "cropX" to 50, "cropY" to 50)
+                    cropRecorded = true
+                }
+                zoom = (sync(zoom, "cropZoom", 100) * change).coerceIn(100f, 300f)
+                x = sync(x, "cropX", 50)
+                y = sync(y, "cropY", 50)
+                val scale = maxOf(size.width / width.toFloat(), size.height / height.toFloat()) * zoom / 100f
+                val overX = size.width - width * scale
+                val overY = size.height - height * scale
+                if (overX < -1f) x = (x + pan.x / overX * 100f).coerceIn(0f, 100f)
+                if (overY < -1f) y = (y + pan.y / overY * 100f).coerceIn(0f, 100f)
+                put("cropZoom", (zoom + .5f).toInt())
+                put("cropX", (x + .5f).toInt())
+                put("cropY", (y + .5f).toInt())
+            }
+
         }
     }
 
@@ -753,10 +798,12 @@ class MainActivity : ComponentActivity() {
                             str("buttonText").ifEmpty { "Update" },
                             Modifier.fillMaxSize()
                                 .anchored("button", if (old) 214 else null, height.toInt() - if (old) 50 else 62, int("buttonScale", 100) / 100f)
+                                .alpha(int("buttonAlpha", 100) / 100f)
                                 .background(fill, CircleShape)
                                 .padding(horizontal = 16.dp, vertical = 7.dp),
                             color = if (custom != null && custom.luminance() > .5f) Color.Black else Color.White,
-                            fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Default,
+                            fontSize = 12.sp, fontWeight = if (bool("buttonBold", true)) FontWeight.Bold else FontWeight.Normal,
+                            fontStyle = if (bool("buttonItalic")) FontStyle.Italic else null, fontFamily = FontFamily.Default,
                         )
                     }
                     if (str("extraText").isNotEmpty()) {
@@ -960,6 +1007,7 @@ class MainActivity : ComponentActivity() {
                 TextButton({
                     asking = false
                     prefs.edit().clear().apply()
+                    history.clear()
                     assets.forEach { File(filesDir, it).delete() }
                     rev++
                     images++
@@ -1031,6 +1079,7 @@ class MainActivity : ComponentActivity() {
             File(dir, name).takeIf { it.exists() }?.copyTo(File(filesDir, name), overwrite = true)
         }
         prefs.edit().clear().apply()
+        history.clear()
         json.keys().forEach { put(it, json.get(it)) }
         rev++
         images++
