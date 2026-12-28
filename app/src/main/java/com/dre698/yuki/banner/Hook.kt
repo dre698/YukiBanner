@@ -97,17 +97,6 @@ class Hook : IXposedHookLoadPackage {
 
     private fun bitmap(c: Context, name: String, cfg: Bundle): Bitmap? = BitmapFactory.decodeFile(fetch(c, name, cfg).path)
 
-    private fun textBitmap(text: String, color: Int, face: Typeface?) = Paint(Paint.ANTI_ALIAS_FLAG).let { paint ->
-        paint.textSize = 120f
-        paint.color = color
-        paint.typeface = face ?: Typeface.DEFAULT_BOLD
-        val w = paint.measureText(text).toInt().coerceAtLeast(1)
-        val h = (paint.fontMetrics.descent - paint.fontMetrics.ascent).toInt()
-        Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
-            Canvas(it).drawText(text, 0f, -paint.fontMetrics.ascent, paint)
-        }
-    }
-
     private fun apply(root: View) {
         val c = root.context
         XposedBridge.log("YukiBanner: banner found")
@@ -246,10 +235,11 @@ class Hook : IXposedHookLoadPackage {
         val hidden = listOfNotNull(
             number.takeIf { cfg.getBoolean("hideVersion") },
             base.takeIf { cfg.getBoolean("hideBase") },
-            root.byName<View>("bt_new_version_button").takeIf { cfg.getBoolean("hideButton") },
             tips.takeIf { cfg.getBoolean("hideTips") },
             root.byName<View>("iv_update_dot").takeIf { cfg.getBoolean("hideTips") },
         )
+        // INVISIBLE, not GONE: XOS 17 hangs the logo and version above this button
+        val button = root.byName<View>("bt_new_version_button").takeIf { cfg.getBoolean("hideButton") }
         val versionScale = cfg.getInt("versionScale", 100) / 100f
         val cropX = cfg.getInt("cropX", 50) / 100f
         val cropY = cfg.getInt("cropY", 50) / 100f
@@ -286,6 +276,9 @@ class Hook : IXposedHookLoadPackage {
             }
             hidden.forEach {
                 if (it.visibility != View.GONE) { it.visibility = View.GONE; changed = true }
+            }
+            button?.let {
+                if (it.visibility != View.INVISIBLE) { it.visibility = View.INVISIBLE; changed = true }
             }
             if (ownBg != null && bg.drawable !== ownBg) { bg.setImageDrawable(ownBg); changed = true }
             val d = bg.drawable

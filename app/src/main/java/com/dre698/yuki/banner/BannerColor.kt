@@ -1,5 +1,8 @@
 package com.dre698.yuki.banner
 
+import android.graphics.Typeface
+import android.graphics.Paint
+import android.graphics.Canvas
 import android.graphics.ImageDecoder
 import android.graphics.drawable.Drawable
 import java.io.File
@@ -45,3 +48,15 @@ fun decodeBanner(file: File, width: Int = 0, height: Int = 0): Drawable? = runCa
         }
     }
 }.getOrNull()
+
+// Shared by the hook and the preview, so a text logo has the same size in both
+fun textBitmap(text: String, color: Int, face: Typeface?) = Paint(Paint.ANTI_ALIAS_FLAG).let { paint ->
+    paint.textSize = 120f
+    paint.color = color
+    paint.typeface = face ?: Typeface.DEFAULT_BOLD
+    val w = paint.measureText(text).toInt().coerceAtLeast(1)
+    val h = (paint.fontMetrics.descent - paint.fontMetrics.ascent).toInt()
+    Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
+        Canvas(it).drawText(text, 0f, -paint.fontMetrics.ascent, paint)
+    }
+}

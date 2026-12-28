@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
@@ -490,7 +491,7 @@ class MainActivity : ComponentActivity() {
                 LocalTextStyle provides TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = true)),
             ) {
                 Box(
-                    Modifier.size(cardWidth.dp, height.dp).smoothCorners(14.dp)
+                    Modifier.size(cardWidth.dp, height.dp).smoothCorners(if (old) 14.dp else 16.dp)
                         .background(Color(0xFF17C964)),
                 ) {
                     val light = int("light")
@@ -526,21 +527,30 @@ class MainActivity : ComponentActivity() {
                     }
                     val logoScale = int("logoScale", 100) / 100f
                     val tint = if (str("logoColor") == "auto") auto else color("logoColor")
-                    val logoAt = Modifier.fillMaxSize().anchored(
-                        "logo", if (old) 10 else null,
-                        when (variant) { 15 -> 18; 16 -> 65; else -> height.toInt() - 155 }, logoScale,
-                    )
-                    if (mode == 1) {
-                        Text(str("logoText"), logoAt.draggable("logo", logoScale), color = tint ?: Color.White,
-                            fontSize = 36.sp, fontWeight = FontWeight.Bold, fontFamily = family ?: FontFamily.Default, maxLines = 1, softWrap = false)
-                    } else if (mode != 3) {
-                        logo?.let {
-                            Image(
-                                it.asImageBitmap(), null,
-                                logoAt.size(minOf(128f, 48f * it.width / it.height).dp, minOf(48f, 128f * it.height / it.width).dp).draggable("logo", logoScale),
-                                colorFilter = if (mode == 0 && tint != null) ColorFilter.tint(tint) else null,
-                            )
+                    // A text logo is the same bitmap the hook puts in the logo view
+                    val art = if (mode == 1) textBitmap(
+                        str("logoText"), (tint ?: Color.White).toArgb(),
+                        if (customFont) typeface(File(filesDir, "font")) else null,
+                    ) else logo
+                    if (mode != 3) art?.let {
+                        // XOS 15 fits it in 128x48, newer cards in 240x48, and their own logo keeps its real size
+                        val real = resources.displayMetrics.density
+                        val fit = if (!old && mode == 0) 1f / real
+                        else minOf((if (old) 128f else 240f) / it.width, 48f / it.height)
+                        val w = it.width * fit
+                        val h = it.height * fit
+                        val top = when {
+                            old -> 18f
+                            variant == 16 -> 65f
+                            mode == 0 -> height - 105f - h
+                            else -> height - 153f + (48f - h) / 2f
                         }
+                        Image(
+                            it.asImageBitmap(), null,
+                            Modifier.fillMaxSize().anchored("logo", if (old) 10 else null, top.toInt(), logoScale)
+                                .size(w.dp, h.dp).draggable("logo", logoScale),
+                            colorFilter = if (mode == 0 && tint != null) ColorFilter.tint(tint) else null,
+                        )
                     }
                     val textAuto = remember(bg) { bg?.let { Color(bannerColor(it)) } }
                     val textColor = (if (str("textColor") == "auto") textAuto else color("textColor")) ?: Color.White
