@@ -278,13 +278,23 @@ class Hook : IXposedHookLoadPackage {
         val number = root.byName<TextView>("os_number")
         val base = root.byName<TextView>("os_base")
         val tips = root.byName<TextView>("tv_new_version_tips")
-        val texts = listOfNotNull(number, base, tips)
+        val dot = root.byName<View>("iv_update_dot")
+        val baseColor = resolve(cfg.getString("baseColor"))
+        val tipsColor = resolve(cfg.getString("tipsColor"))
+        val texts = listOf(number to textColor, base to baseColor, tips to tipsColor)
+        if (tipsColor != null) {
+            if (dot is ImageView) dot.setColorFilter(tipsColor) else dot?.backgroundTintList = ColorStateList.valueOf(tipsColor)
+        }
+        // Left alone unless changed, so the stock layout stays as it is
+        val lines = listOf("base" to base, "tips" to tips).filter { (key, _) ->
+            listOf("X", "Y", "AnchorX", "AnchorY").any { cfg.getInt("$key$it", 0) != 0 } || cfg.getInt("${key}Scale", 100) != 100
+        }
         val custom = listOf(base to cfg.getString("baseText").orEmpty(), tips to cfg.getString("tipsText").orEmpty())
         val hidden = listOfNotNull(
             number.takeIf { cfg.getBoolean("hideVersion") },
             base.takeIf { cfg.getBoolean("hideBase") },
             tips.takeIf { cfg.getBoolean("hideTips") },
-            root.byName<View>("iv_update_dot").takeIf { cfg.getBoolean("hideTips") },
+            dot.takeIf { cfg.getBoolean("hideTips") },
         )
         // INVISIBLE, not GONE: XOS 17 hangs the logo and version above this button
         val button = root.byName<View>("bt_new_version_button").takeIf { cfg.getBoolean("hideButton") }
@@ -310,9 +320,31 @@ class Hook : IXposedHookLoadPackage {
             custom.forEach { (view, wanted) ->
                 if (view != null && wanted.isNotEmpty() && view.text.toString() != wanted) { view.text = wanted; changed = true }
             }
-            texts.forEach {
-                if (textColor != null && it.currentTextColor != textColor) { it.setTextColor(textColor); changed = true }
-                if (face != null && it.typeface != face) { it.typeface = face; changed = true }
+            texts.forEach { (view, color) ->
+                if (view != null) {
+                    if (color != null && view.currentTextColor != color) { view.setTextColor(color); changed = true }
+                    if (face != null && view.typeface != face) { view.typeface = face; changed = true }
+                }
+            }
+            lines.forEach { (key, view) ->
+                if (view != null && view.width > 0) {
+                    view.pivotX = 0f
+                    view.pivotY = 0f
+                    view.scaleX = cfg.getInt("${key}Scale", 100) / 100f
+                    view.scaleY = view.scaleX
+                    val textWidth = view.paint.measureText(view.text, 0, view.text.length) + view.paddingLeft + view.paddingRight
+                    if (place(view, card, cfg, key, textWidth, view.height.toFloat())) changed = true
+                    // the dot is its own view, so it follows the hint
+                    if (key == "tips" && dot != null) {
+                        val x = view.translationX
+                        val y = view.translationY + view.height * (view.scaleY - 1f) / 2f
+                        if (dot.translationX != x || dot.translationY != y) {
+                            dot.translationX = x
+                            dot.translationY = y
+                            changed = true
+                        }
+                    }
+                }
             }
             number?.let {
                 it.pivotX = 0f

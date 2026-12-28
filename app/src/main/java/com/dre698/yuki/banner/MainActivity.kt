@@ -324,24 +324,38 @@ class MainActivity : ComponentActivity() {
     private fun VersionTab() {
         Section("Version") {
             Toggle("hideVersion", "Hide version", "Remove the version number", Icons.Rounded.Close)
-            Reveal(!bool("hideVersion")) { Item { Input("version", "Version text (empty = original)") } }
-            val follow = str("textColor") == "auto"
-            SwitchItem(Icons.Rounded.Favorite, "Match banner color", "Take the text color from the image", follow) {
-                put("textColor", if (follow) "" else "auto")
+            Reveal(!bool("hideVersion")) {
+                Item { Input("version", "Version text (empty = original)") }
+                TextStyleOptions("textColor", "version")
             }
-            Reveal(!follow) { Item { ColorField("textColor", "Text color") } }
         }
-        Section("Other text") {
+        Section("Base line") {
             Toggle("hideBase", "Hide base line", "Remove \"Based on Android\"", Icons.Rounded.Close)
-            Reveal(!bool("hideBase") || !bool("hideTips")) {
-                Item {
-                    Reveal(!bool("hideBase")) { Input("baseText", "Base line (empty = original)") }
-                    Reveal(!bool("hideTips")) { Input("tipsText", "Update hint (empty = original)") }
-                }
+            Reveal(!bool("hideBase")) {
+                Item { Input("baseText", "Base line (empty = original)") }
+                TextStyleOptions("baseColor", "base")
             }
-            Toggle("shadow", "Text shadow", "Keeps text readable on bright images", Icons.Rounded.Edit)
         }
-        Reveal(!bool("hideVersion")) { Section("Position") { Position("version") } }
+        Section("New version found") {
+            Toggle("hideTips", "Hide \"New version found\"", "Remove the hint and dot", Icons.Rounded.Notifications)
+            Reveal(!bool("hideTips")) {
+                Item { Input("tipsText", "Update hint (empty = original)") }
+                TextStyleOptions("tipsColor", "tips")
+            }
+        }
+        Reveal(!bool("hideVersion") || !bool("hideBase") || !bool("hideTips")) {
+            Section("All text") { Toggle("shadow", "Text shadow", "Keeps text readable on bright images", Icons.Rounded.Edit) }
+        }
+    }
+
+    @Composable
+    private fun TextStyleOptions(colorKey: String, prefix: String) {
+        val follow = str(colorKey) == "auto"
+        SwitchItem(Icons.Rounded.Favorite, "Match banner color", "Take the text color from the image", follow) {
+            put(colorKey, if (follow) "" else "auto")
+        }
+        Reveal(!follow) { Item { ColorField(colorKey, "Text color") } }
+        Position(prefix)
     }
 
     @Composable
@@ -355,7 +369,6 @@ class MainActivity : ComponentActivity() {
                 }
                 Position("button")
             }
-            Toggle("hideTips", "Hide \"New version found\"", "Remove the hint and dot", Icons.Rounded.Notifications)
         }
         Section("Extra text") {
             Item {
@@ -642,17 +655,26 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     val textAuto = remember(bg) { bg?.let { Color(bannerColor(it)) } }
-                    val textColor = (if (str("textColor") == "auto") textAuto else color("textColor")) ?: Color.White
+                    fun chosen(key: String) = if (str(key) == "auto") textAuto else color(key)
                     if (!bool("hideVersion")) {
                         Text(str("version").ifEmpty { if (old) "15.1.2" else "$variant.0.0" },
                             Modifier.fillMaxSize().anchored("version", if (old) 20 else null, if (old) 79 else height.toInt() - 94, 1f).draggable("version", 1f),
                             style = LocalTextStyle.current.merge(shadow),
-                            color = textColor, fontSize = (12 * int("versionScale", 100) / 100f).sp, fontFamily = family ?: FontFamily.Default)
+                            color = chosen("textColor") ?: Color.White,
+                            fontSize = (12 * int("versionScale", 100) / 100f).sp, fontFamily = family ?: FontFamily.Default)
                     }
-                    val line = if (bool("hideTips")) str("baseText").ifEmpty { "Based on Android" }
-                    else "● " + str("tipsText").ifEmpty { "New version found" }
-                    if (old && (!bool("hideTips") || !bool("hideBase"))) Text(line, Modifier.offset(22.dp, 95.dp), color = textColor.copy(alpha = .7f), fontSize = 12.sp,
-                        fontFamily = family ?: FontFamily.Default, style = LocalTextStyle.current.merge(shadow), maxLines = 1)
+                    // Both share one spot on the card, so the hint wins unless it is hidden
+                    val spot = if (!bool("hideTips")) "tips" else "base"
+                    if (old && (!bool("hideTips") || !bool("hideBase"))) {
+                        val line = if (spot == "tips") "● " + str("tipsText").ifEmpty { "New version found" }
+                        else str("baseText").ifEmpty { "Based on Android" }
+                        key(spot) {
+                            Text(line, Modifier.fillMaxSize().anchored(spot, 22, 95, 1f).draggable(spot, 1f),
+                                color = chosen("${spot}Color") ?: Color.White.copy(alpha = .7f),
+                                fontSize = (12 * int("${spot}Scale", 100) / 100f).sp,
+                                fontFamily = family ?: FontFamily.Default, style = LocalTextStyle.current.merge(shadow), maxLines = 1)
+                        }
+                    }
                     if (!bool("hideButton")) {
                         val custom = if (str("buttonColor") == "auto") remember(bg) { bg?.let { Color(bannerColor(it)) } }
                         else color("buttonColor")
