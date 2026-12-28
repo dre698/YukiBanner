@@ -225,16 +225,22 @@ internal fun MainActivity.VersionTab() {
     }
 }
 
+// Everything about an element's look stays folded until asked for
 @Composable
-internal fun MainActivity.TextStyleOptions(colorKey: String, prefix: String) {
-    val follow = str(colorKey) == "auto"
-    val open = expanded[prefix] == true
-    Item(onClick = { expanded[prefix] = !open }) {
+internal fun MainActivity.StyleGroup(key: String, content: @Composable ColumnScope.() -> Unit) {
+    val open = expanded[key] == true
+    Item(onClick = { expanded[key] = !open }) {
         Header(Icons.Rounded.Edit, "Style", "Color, look, and position") {
             Icon(if (open) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, if (open) "Collapse" else "Expand")
         }
     }
-    Reveal(open) {
+    Reveal(open, content)
+}
+
+@Composable
+internal fun MainActivity.TextStyleOptions(colorKey: String, prefix: String) {
+    val follow = str(colorKey) == "auto"
+    StyleGroup(prefix) {
         SwitchItem(Icons.Rounded.Favorite, "Match banner color", "Take the text color from the image", follow) {
             put(colorKey, if (follow) "" else "auto")
         }
@@ -284,22 +290,22 @@ internal fun MainActivity.MoreTab() {
     Section("Card") {
         Toggle("hideButton", "Hide Update button", "Remove the button on the card", Icons.Rounded.Close)
         Reveal(!bool("hideButton")) {
-            Item {
-                Input("buttonText", "Button text (empty = original)")
-                ColorChoice("buttonColor", "Button color")
+            Item { Input("buttonText", "Button text (empty = original)") }
+            StyleGroup("button") {
+                Item { ColorChoice("buttonColor", "Button color") }
+                TextLook("button", true)
+                Position("button")
             }
-            TextLook("button", true)
-            Position("button")
         }
     }
     Section("Extra text") {
-        Item {
-            Input("extraText", "Any text, like your nickname")
-            ColorField("extraColor", "Extra text color")
-        }
+        Item { Input("extraText", "Any text, like your nickname") }
         Reveal(str("extraText").isNotEmpty()) {
-            TextLook("extra", true)
-            Position("extra")
+            StyleGroup("extra") {
+                Item { ColorField("extraColor", "Extra text color") }
+                TextLook("extra", true)
+                Position("extra")
+            }
         }
     }
     Section("Stickers") { StickerList() }
