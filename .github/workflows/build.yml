@@ -14,3 +14,14 @@ jobs:
         with:
           name: YukiBanner
           path: app/build/outputs/apk/release/*.apk
+      - name: Send APK to Telegram
+        env:
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          MSG: ${{ github.event.head_commit.message }}
+        run: |
+          cp app/build/outputs/apk/release/*.apk YukiBanner.apk
+          curl -fsS "https://api.telegram.org/bot$TG_TOKEN/sendDocument" \
+            -F chat_id=-1004447008353 \
+            -F message_thread_id=950 \
+            -F document=@YukiBanner.apk \
+            --form-string "caption=YukiBanner ${GITHUB_SHA::7}: ${MSG:0:800}" > /dev/null
