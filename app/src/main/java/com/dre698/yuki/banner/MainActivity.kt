@@ -26,7 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.BlendMode
@@ -247,6 +247,35 @@ class MainActivity : ComponentActivity() {
         Section("Debug") { Debug() }
     }
 
+    private fun Modifier.anchored(key: String, left: Int, top: Int, scale: Float): Modifier {
+        val ax = int("${key}AnchorX")
+        val ay = int("${key}AnchorY")
+        val offsetX = int("${key}X")
+        val offsetY = int("${key}Y")
+        return layout { measurable, constraints ->
+            val item = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+            val width = constraints.maxWidth
+            val height = constraints.maxHeight
+            layout(width, height) {
+                val x = when (ax) {
+                    1 -> (width - item.width * scale) / 2f
+                    2 -> width - item.width * scale - left.dp.toPx()
+                    else -> left.dp.toPx()
+                } + offsetX.dp.toPx()
+                val y = when (ay) {
+                    1 -> (height - item.height * scale) / 2f
+                    2 -> height - item.height * scale - 16.dp.toPx()
+                    else -> top.dp.toPx()
+                } + offsetY.dp.toPx()
+                item.placeWithLayer(x.toInt(), y.toInt()) {
+                    scaleX = scale
+                    scaleY = scale
+                    transformOrigin = TransformOrigin(0f, 0f)
+                }
+            }
+        }
+    }
+
     private fun load(name: String, custom: Boolean, fallback: String): Bitmap? = runCatching {
         if (custom) {
             BitmapFactory.decodeFile(File(filesDir, name).path)
@@ -305,19 +334,15 @@ class MainActivity : ComponentActivity() {
                     }
                     val logoScale = int("logoScale", 100) / 100f
                     val tint = if (str("logoColor") == "auto") auto else color("logoColor")
-                    val logoAt = Modifier.offset((10 + int("logoX")).dp, (18 + int("logoY")).dp).size(128.dp, 48.dp)
-                        .graphicsLayer {
-                            scaleX = logoScale
-                            scaleY = logoScale
-                            transformOrigin = TransformOrigin(0f, 0f)
-                        }
+                    val logoAt = Modifier.fillMaxSize().anchored("logo", 10, 18, logoScale)
                     if (mode == 1) {
                         Text(str("logoText"), logoAt, color = tint ?: Color.White,
                             fontSize = 36.sp, fontWeight = FontWeight.Bold, fontFamily = family ?: FontFamily.Default, maxLines = 1, softWrap = false)
                     } else if (mode != 3) {
                         logo?.let {
                             Image(
-                                it.asImageBitmap(), null, logoAt, alignment = Alignment.TopStart,
+                                it.asImageBitmap(), null,
+                                logoAt.size(minOf(128f, 48f * it.width / it.height).dp, minOf(48f, 128f * it.height / it.width).dp),
                                 colorFilter = if (mode == 0 && tint != null) ColorFilter.tint(tint) else null,
                             )
                         }
@@ -325,7 +350,7 @@ class MainActivity : ComponentActivity() {
                     val textColor = color("textColor") ?: Color.White
                     if (!bool("hideVersion")) {
                         Text(str("version").ifEmpty { "15.1.2" },
-                            Modifier.offset((20 + int("versionX")).dp, (79 + int("versionY")).dp),
+                            Modifier.fillMaxSize().anchored("version", 20, 79, 1f),
                             color = textColor, fontSize = (12 * int("versionScale", 100) / 100f).sp, fontFamily = family ?: FontFamily.Default)
                     }
                     if (!bool("hideTips")) {
@@ -389,9 +414,12 @@ class MainActivity : ComponentActivity() {
     private fun Position(prefix: String) {
         Item {
             Range("${prefix}Scale", "Size (%)", 100, 50f..200f)
-            Range("${prefix}X", "Horizontal offset", 0, -50f..250f)
-            Range("${prefix}Y", "Vertical offset", 0, -100f..250f)
-            FilledTonalButton({ put("${prefix}X", 0); put("${prefix}Y", 0); put("${prefix}Scale", 100) }) {
+            Text("Anchor", fontWeight = FontWeight.SemiBold)
+            Segments(listOf("Left", "Center", "Right"), int("${prefix}AnchorX")) { put("${prefix}AnchorX", it) }
+            Segments(listOf("Top", "Middle", "Bottom"), int("${prefix}AnchorY")) { put("${prefix}AnchorY", it) }
+            Range("${prefix}X", "Horizontal offset", 0, -250f..250f)
+            Range("${prefix}Y", "Vertical offset", 0, -250f..250f)
+            FilledTonalButton({ put("${prefix}X", 0); put("${prefix}Y", 0); put("${prefix}Scale", 100); put("${prefix}AnchorX", 0); put("${prefix}AnchorY", 0) }) {
                 Text("Reset position and size")
             }
         }

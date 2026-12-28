@@ -144,8 +144,6 @@ class Hook : IXposedHookLoadPackage {
             pivotY = 0f
             scaleX = cfg.getInt("logoScale", 100) / 100f
             scaleY = scaleX
-            translationX = cfg.getInt("logoX", 0) * density
-            translationY = cfg.getInt("logoY", 0) * density
         }
 
         // Settings sets text after inflate, so values are re-applied before draw
@@ -164,8 +162,8 @@ class Hook : IXposedHookLoadPackage {
                 it.pivotY = 0f
                 it.scaleX = cfg.getInt("versionScale", 100) / 100f
                 it.scaleY = it.scaleX
-                it.translationX = cfg.getInt("versionX", 0) * density
-                it.translationY = cfg.getInt("versionY", 0) * density
+                val textWidth = it.paint.measureText(it.text.toString()) + it.paddingLeft + it.paddingRight
+                if (place(it, card, cfg, "version", textWidth, it.height.toFloat())) changed = true
             }
             if (face != null) listOf("os_number", "os_base", "tv_new_version_tips").forEach { id ->
                 root.byName<TextView>(id)?.let {
@@ -204,12 +202,48 @@ class Hook : IXposedHookLoadPackage {
                 }
                 if (bg.imageMatrix != matrix) { bg.imageMatrix = matrix; changed = true }
             }
+            logo?.let {
+                val d2 = it.drawable
+                if (d2 != null && d2.intrinsicWidth > 0 && it.width > 0) {
+                    val fit = minOf(it.width / d2.intrinsicWidth.toFloat(), it.height / d2.intrinsicHeight.toFloat())
+                    if (place(it, card, cfg, "logo", d2.intrinsicWidth * fit, d2.intrinsicHeight * fit)) changed = true
+                }
+            }
             !changed
         }
         root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) = v.viewTreeObserver.addOnPreDrawListener(enforce)
             override fun onViewDetachedFromWindow(v: View) = v.viewTreeObserver.removeOnPreDrawListener(enforce)
         })
+    }
+
+    // Anchor 0 = original spot, 1 = center, 2 = opposite edge; the offset sliders are added on top
+    private fun place(view: View, card: View, cfg: Bundle, key: String, width: Float, height: Float): Boolean {
+        var left = 0
+        var top = 0
+        var node = view
+        while (node !== card) {
+            left += node.left
+            top += node.top
+            node = node.parent as? View ?: break
+        }
+        val density = view.resources.displayMetrics.density
+        val w = width * view.scaleX
+        val h = height * view.scaleY
+        val x = when (cfg.getInt("${key}AnchorX", 0)) {
+            1 -> (card.width - w) / 2f - left
+            2 -> card.width - w - left * 2
+            else -> 0f
+        } + cfg.getInt("${key}X", 0) * density
+        val y = when (cfg.getInt("${key}AnchorY", 0)) {
+            1 -> (card.height - h) / 2f - top
+            2 -> card.height - h - 16 * density - top
+            else -> 0f
+        } + cfg.getInt("${key}Y", 0) * density
+        if (view.translationX == x && view.translationY == y) return false
+        view.translationX = x
+        view.translationY = y
+        return true
     }
 
     private fun parse(hex: String?): Int? =
