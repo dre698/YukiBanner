@@ -139,6 +139,10 @@ class Hook : IXposedHookLoadPackage {
         val heightMode = cfg.getInt("heightMode", 0)
         val density = c.resources.displayMetrics.density
 
+        val logoMode = cfg.getInt("logoMode", 0)
+        // XOS for GT sets its own logo after inflate, so ours has to be put back
+        val ownLogo = if (logoMode == 1 || logoMode == 2) logo?.drawable else null
+
         logo?.apply {
             pivotX = 0f
             pivotY = 0f
@@ -169,6 +173,14 @@ class Hook : IXposedHookLoadPackage {
                 root.byName<TextView>(id)?.let {
                     if (it.typeface != face) { it.typeface = face; changed = true }
                 }
+            }
+            logo?.let {
+                if (ownLogo != null && it.drawable !== ownLogo) {
+                    it.setImageDrawable(ownLogo)
+                    it.scaleType = ImageView.ScaleType.FIT_START
+                    changed = true
+                }
+                if (logoMode == 3 && it.visibility != View.GONE) { it.visibility = View.GONE; changed = true }
             }
             val hidden = buildList {
                 if (cfg.getBoolean("hideVersion")) add("os_number")
