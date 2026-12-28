@@ -16,7 +16,7 @@ android {
     compileSdk = 36
     defaultConfig {
         applicationId = "com.dre698.yuki.banner"
-        minSdk = 31
+        minSdk = 35
         targetSdk = 35
         versionCode = gitCommitCount
         versionName = gitVersionName

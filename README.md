@@ -25,7 +25,7 @@ Get the latest signed APK from [Releases](https://github.com/dre698/YukiBanner/r
 
 ## Requirements
 
-- Android 12+
+- XOS 15 or newer (Android 15+)
 - LSPosed, with the Settings app in the module scope
 
 ## Build
