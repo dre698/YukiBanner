@@ -1,6 +1,6 @@
 # YukiBanner
 
-LSPosed module that customizes the XOS banner in **My Phone** (Infinix).
+LSPosed module that customizes the XOS banner in **Settings** (Infinix).
 
 ## Features
 
