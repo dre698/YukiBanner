@@ -27,6 +27,11 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.*
@@ -214,6 +219,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // Options that depend on a switch slide open instead of popping in
+    @Composable
+    private fun Reveal(visible: Boolean, content: @Composable ColumnScope.() -> Unit) {
+        AnimatedVisibility(visible, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp), content = content)
+        }
+    }
+
     @Composable
     private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
         Text(title, Modifier.padding(start = 12.dp, top = 16.dp, bottom = 8.dp),
@@ -240,25 +253,25 @@ class MainActivity : ComponentActivity() {
     private fun BannerTab() {
         Section("Image") {
             Picker("bg", "Choose image", "Photo, GIF, WebP, or video", "*/*", { decodeBanner(it) != null || videoInfo(it) != null }) { put("customBg", true) }
-            if (bool("customBg")) Item(onClick = { put("customBg", false); images++ }) {
+            Reveal(bool("customBg")) { Item(onClick = { put("customBg", false); images++ }) {
                 Header(Icons.Rounded.Delete, "Use default image", "Remove your picture")
-            }
+            } }
         }
         Section("Dark mode image") {
             Picker("bg_night", "Choose dark image", "Used when the system is dark", "*/*", { decodeBanner(it) != null || videoInfo(it) != null }) { put("customNight", true) }
-            if (bool("customNight")) Item(onClick = { put("customNight", false); images++ }) {
+            Reveal(bool("customNight")) { Item(onClick = { put("customNight", false); images++ }) {
                 Header(Icons.Rounded.Delete, "Remove dark image", "Use the main image in both modes")
-            }
+            } }
         }
         Section("Video") {
             Toggle("sound", "Video sound", "Plays while the banner is on screen", Icons.Rounded.PlayArrow)
-            if (bool("sound")) Item { Range("volume", "Volume (%)", 100, 0f..100f) }
+            Reveal(bool("sound")) { Item { Range("volume", "Volume (%)", 100, 0f..100f) } }
         }
         Section("Size and crop") {
             Item {
                 Header(Icons.Rounded.Menu, "Banner height", "Auto follows the image ratio")
                 Segments(listOf("Auto", "Default", "Manual"), int("heightMode")) { put("heightMode", it) }
-                if (int("heightMode") == 2) Range("height", "Height", 178, 100f..320f)
+                Reveal(int("heightMode") == 2) { Range("height", "Height", 178, 100f..320f) }
             }
             Item {
                 Range("cropZoom", "Zoom (%)", 100, 100f..300f)
@@ -288,19 +301,19 @@ class MainActivity : ComponentActivity() {
                 Header(Icons.Rounded.Star, "Logo type", "What sits at the top of the banner")
                 Segments(listOf("XOS", "Text", "PNG", "Off"), mode) { put("logoMode", it) }
             }
-            if (mode == 1) Item { Input("logoText", "Logo text") }
-            if (mode == 2) Picker("logo", "Choose PNG", "Recommended ratio 8:3") {}
+            Reveal(mode == 1) { Item { Input("logoText", "Logo text") } }
+            Reveal(mode == 2) { Picker("logo", "Choose PNG", "Recommended ratio 8:3") {} }
         }
-        if (mode < 2) {
+        Reveal(mode < 2) {
             val follow = str("logoColor") == "auto"
             Section("Color") {
                 SwitchItem(Icons.Rounded.Favorite, "Match banner color", "Take the logo color from the image", follow) {
                     put("logoColor", if (follow) "" else "auto")
                 }
-                if (!follow) Item { ColorField("logoColor", "Logo color") }
+                Reveal(!follow) { Item { ColorField("logoColor", "Logo color") } }
             }
         }
-        if (mode != 3) Section("Position") { Position("logo") }
+        Reveal(mode != 3) { Section("Position") { Position("logo") } }
     }
 
     @Composable
@@ -312,7 +325,7 @@ class MainActivity : ComponentActivity() {
             SwitchItem(Icons.Rounded.Favorite, "Match banner color", "Take the text color from the image", follow) {
                 put("textColor", if (follow) "" else "auto")
             }
-            if (!follow) Item { ColorField("textColor", "Text color") }
+            Reveal(!follow) { Item { ColorField("textColor", "Text color") } }
         }
         Section("Other text") {
             Toggle("hideBase", "Hide base line", "Remove \"Based on Android\"", Icons.Rounded.Close)
@@ -329,7 +342,7 @@ class MainActivity : ComponentActivity() {
     private fun MoreTab() {
         Section("Card") {
             Toggle("hideButton", "Hide Update button", "Remove the button on the card", Icons.Rounded.Close)
-            if (!bool("hideButton")) {
+            Reveal(!bool("hideButton")) {
                 Item {
                     Input("buttonText", "Button text (empty = original)")
                     ColorChoice("buttonColor", "Button color")
@@ -343,7 +356,7 @@ class MainActivity : ComponentActivity() {
                 Input("extraText", "Any text, like your nickname")
                 ColorField("extraColor", "Extra text color")
             }
-            if (str("extraText").isNotEmpty()) Position("extra")
+            Reveal(str("extraText").isNotEmpty()) { Position("extra") }
         }
         Section("App") {
             Item {
@@ -367,7 +380,7 @@ class MainActivity : ComponentActivity() {
             Text("Match banner color", Modifier.weight(1f))
             Switch(follow, { put(key, if (follow) "" else "auto") })
         }
-        if (!follow) ColorField(key, label)
+        Reveal(!follow) { ColorField(key, label) }
     }
 
     @Composable
@@ -391,9 +404,9 @@ class MainActivity : ComponentActivity() {
         Item(onClick = { picker.launch("image/*") }) {
             Header(Icons.Rounded.Add, "Choose slideshow images", "Up to 20, next one each time My Phone opens")
         }
-        if (bool("slideshow")) Item(onClick = { put("slideshow", false); images++ }) {
+        Reveal(bool("slideshow")) { Item(onClick = { put("slideshow", false); images++ }) {
             Header(Icons.Rounded.Close, "Stop slideshow", "${int("slideCount")} images selected")
-        }
+        } }
     }
 
     private fun Modifier.anchored(key: String, left: Int?, top: Int, scale: Float): Modifier {
@@ -810,7 +823,7 @@ class MainActivity : ComponentActivity() {
         Picker("font", "Choose font", "TTF or OTF, for version and logo text", "*/*", { typeface(it) != null }) {
             put("customFont", true)
         }
-        if (bool("customFont")) Item(onClick = { put("customFont", false) }) { Header(Icons.Rounded.Delete, "Use default font", "Remove your font") }
+        Reveal(bool("customFont")) { Item(onClick = { put("customFont", false) }) { Header(Icons.Rounded.Delete, "Use default font", "Remove your font") } }
     }
 
     @Composable
