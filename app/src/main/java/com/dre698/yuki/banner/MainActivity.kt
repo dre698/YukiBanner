@@ -367,9 +367,16 @@ class MainActivity : ComponentActivity() {
         val bold = bool("${prefix}Bold", boldByDefault)
         val italic = bool("${prefix}Italic")
         Item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ToggleButton(bold, { put("${prefix}Bold", it) }, Modifier.weight(1f)) { Text("Bold") }
-                ToggleButton(italic, { put("${prefix}Italic", it) }, Modifier.weight(1f)) { Text("Italic") }
+            // Same pills as Segments, but both can be on at once
+            val pill = ToggleButtonDefaults.toggleButtonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+                ToggleButton(bold, { put("${prefix}Bold", it) }, Modifier.weight(1f).height(48.dp),
+                    shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(), colors = pill) { Text("Bold") }
+                ToggleButton(italic, { put("${prefix}Italic", it) }, Modifier.weight(1f).height(48.dp),
+                    shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(), colors = pill) { Text("Italic") }
             }
             Range("${prefix}Alpha", "Opacity (%)", 100, 0f..100f)
         }
