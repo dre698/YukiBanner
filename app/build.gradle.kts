@@ -21,17 +21,19 @@ android {
         versionCode = gitCommitCount
         versionName = gitVersionName
     }
+    // Release key is never committed: provided by CI secrets or your own environment.
+    val keystorePassword = System.getenv("KEYSTORE_PASSWORD")
     signingConfigs {
-        create("release") {
+        if (!keystorePassword.isNullOrEmpty()) create("release") {
             storeFile = file("release.jks")
-            storePassword = "d0fb22ab9a020b56699b09f1"
+            storePassword = keystorePassword
             keyAlias = "yuki"
-            keyPassword = "d0fb22ab9a020b56699b09f1"
+            keyPassword = keystorePassword
         }
     }
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

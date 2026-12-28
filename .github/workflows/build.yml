@@ -13,7 +13,13 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 8.14.3 }
+      - name: Restore keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: echo "$KEYSTORE_B64" | base64 -d > app/release.jks
       - run: gradle assembleRelease --stacktrace
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
       - name: Rename APK
         id: apk
         run: |
@@ -31,11 +37,13 @@ jobs:
       - name: Send APK to Telegram
         env:
           TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          TG_TOPIC_ID: ${{ secrets.TG_TOPIC_ID }}
         run: |
           MSG=$(git log -1 --format=%s)
           curl -fsS "https://api.telegram.org/bot$TG_TOKEN/sendDocument" \
-            -F chat_id=-1004447008353 \
-            -F message_thread_id=950 \
+            -F chat_id="$TG_CHAT_ID" \
+            -F message_thread_id="$TG_TOPIC_ID" \
             -F document=@"${{ steps.apk.outputs.file }}" \
             --form-string "caption=YukiBanner ${{ steps.apk.outputs.version }} (${{ steps.apk.outputs.count }})
           ${MSG:0:800}" > /dev/null
