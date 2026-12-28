@@ -10,6 +10,10 @@ LSPosed module that customizes the XOS banner in **My Phone** (Infinix).
 - Custom texts and fonts
 - Presets, backup and restore
 
+## Download
+
+Get the latest signed APK from [Releases](https://github.com/dre698/YukiBanner/releases/latest).
+
 ## Requirements
 
 - Android 12+
@@ -26,3 +30,5 @@ Requires JDK 17 and Gradle 8.14.3. Without `KEYSTORE_PASSWORD` set, the APK is s
 For release signing, put your keystore at `app/release.jks` (alias `yuki`) and set `KEYSTORE_PASSWORD`.
 
 GitHub Actions secrets: `KEYSTORE_B64`, `KEYSTORE_PASSWORD`, `TG_TOKEN`, `TG_CHAT_ID`, `TG_TOPIC_ID`.
+
+Pushing a tag also publishes a GitHub Release, with notes taken from the commit messages since the previous build.
