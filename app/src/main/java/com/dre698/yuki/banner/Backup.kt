@@ -31,7 +31,7 @@ internal fun MainActivity.BackupSection() {
 
 @Composable
 internal fun MainActivity.Presets() {
-    (1..3).forEach { n ->
+    (1..5).forEach { n ->
         val file = File(filesDir, "preset$n.zip")
         val saved = remember(images) { file.exists() }
         Item {
