@@ -22,6 +22,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
@@ -75,9 +80,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val custom = bool("customBg")
-            val seed = remember(custom, images) {
-                load("bg", custom, "tran_bg_os_version")?.let(::bannerColor) ?: android.graphics.Color.WHITE
+            val name = bgName()
+            val custom = name == "bg_night" || bool("customBg")
+            val seed = remember(name, custom, images) {
+                load(name, custom, "tran_bg_os_version")?.let(::bannerColor) ?: android.graphics.Color.WHITE
             }
             val scheme = rememberDynamicColorScheme(
                 seedColor = Color(seed),
@@ -87,6 +93,24 @@ class MainActivity : ComponentActivity() {
                 specVersion = ColorSpec.SpecVersion.SPEC_2025,
             )
             MaterialExpressiveTheme(colorScheme = scheme, typography = roundedTypography()) { Screen() }
+        }
+    }
+
+    @Composable
+    private fun bgName() = if (isSystemInDarkTheme() && bool("customNight")) "bg_night" else "bg"
+
+    private fun Modifier.draggable(prefix: String, scale: Float) = pointerInput(prefix, scale) {
+        var x = 0f
+        var y = 0f
+        detectDragGestures(onDragStart = {
+            x = prefs.getInt("${prefix}X", 0).toFloat()
+            y = prefs.getInt("${prefix}Y", 0).toFloat()
+        }) { change, drag ->
+            change.consume()
+            x = (x + drag.x * scale / density).coerceIn(-250f, 250f)
+            y = (y + drag.y * scale / density).coerceIn(-250f, 250f)
+            put("${prefix}X", x.toInt())
+            put("${prefix}Y", y.toInt())
         }
     }
 
@@ -177,6 +201,12 @@ class MainActivity : ComponentActivity() {
                 Header(Icons.Rounded.Delete, "Use default image", "Remove your picture")
             }
         }
+        Section("Dark mode image") {
+            Picker("bg_night", "Choose dark image", "Used when the system is dark") { put("customNight", true) }
+            if (bool("customNight")) Item(onClick = { put("customNight", false); images++ }) {
+                Header(Icons.Rounded.Delete, "Remove dark image", "Use the main image in both modes")
+            }
+        }
         Section("Size and crop") {
             Item {
                 Header(Icons.Rounded.Menu, "Banner height", "Auto follows the image ratio")
@@ -193,6 +223,7 @@ class MainActivity : ComponentActivity() {
             Item {
                 Range("light", "Darken / lighten", 0, -100f..100f)
                 Range("opacity", "Opacity", 100, 0f..100f)
+                Range("scrim", "Left gradient scrim", 0, 0f..100f)
             }
         }
     }
@@ -231,6 +262,13 @@ class MainActivity : ComponentActivity() {
             }
             if (!follow) Item { ColorField("textColor", "Text color") }
         }
+        Section("Other text") {
+            Item {
+                Input("baseText", "Base line (empty = original)")
+                Input("tipsText", "Update hint (empty = original)")
+            }
+            Toggle("shadow", "Text shadow", "Keeps text readable on bright images", Icons.Rounded.Edit)
+        }
         Section("Position") { Position("version") }
     }
 
@@ -251,6 +289,7 @@ class MainActivity : ComponentActivity() {
             }
             FontSection()
         }
+        Section("Presets") { Presets() }
         Section("Backup") { BackupSection() }
         Section("Debug") { Debug() }
     }
@@ -304,9 +343,10 @@ class MainActivity : ComponentActivity() {
     // Drawn in the card's own coordinates (316dp wide), then scaled
     @Composable
     private fun Preview() {
-        val customBg = bool("customBg")
+        val name = bgName()
+        val customBg = name == "bg_night" || bool("customBg")
         val mode = int("logoMode")
-        val bg = remember(customBg, images) { load("bg", customBg, "tran_bg_os_version") }
+        val bg = remember(name, customBg, images) { load(name, customBg, "tran_bg_os_version") }
         val logo = remember(mode, images) { load("logo", mode == 2, "tran_logo_os") }
         val height = when (int("heightMode")) {
             0 -> bg?.let { 316f * it.height / it.width } ?: 178f
@@ -344,6 +384,10 @@ class MainActivity : ComponentActivity() {
                             ),
                         )
                     }
+                    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
+                        listOf(Color.Black.copy(alpha = int("scrim") / 100f), Color.Transparent))))
+                    val shadow = if (bool("shadow")) TextStyle(shadow = Shadow(Color(0xB0000000), Offset(0f, LocalDensity.current.density), 4 * LocalDensity.current.density))
+                    else TextStyle()
                     val auto = remember(bg) { bg?.let { Color(bannerColor(it)) } }
                     val customFont = bool("customFont")
                     val family = remember(customFont, images) {
@@ -353,13 +397,13 @@ class MainActivity : ComponentActivity() {
                     val tint = if (str("logoColor") == "auto") auto else color("logoColor")
                     val logoAt = Modifier.fillMaxSize().anchored("logo", 10, 18, logoScale)
                     if (mode == 1) {
-                        Text(str("logoText"), logoAt, color = tint ?: Color.White,
+                        Text(str("logoText"), logoAt.draggable("logo", logoScale), color = tint ?: Color.White,
                             fontSize = 36.sp, fontWeight = FontWeight.Bold, fontFamily = family ?: FontFamily.Default, maxLines = 1, softWrap = false)
                     } else if (mode != 3) {
                         logo?.let {
                             Image(
                                 it.asImageBitmap(), null,
-                                logoAt.size(minOf(128f, 48f * it.width / it.height).dp, minOf(48f, 128f * it.height / it.width).dp),
+                                logoAt.size(minOf(128f, 48f * it.width / it.height).dp, minOf(48f, 128f * it.height / it.width).dp).draggable("logo", logoScale),
                                 colorFilter = if (mode == 0 && tint != null) ColorFilter.tint(tint) else null,
                             )
                         }
@@ -368,13 +412,14 @@ class MainActivity : ComponentActivity() {
                     val textColor = (if (str("textColor") == "auto") textAuto else color("textColor")) ?: Color.White
                     if (!bool("hideVersion")) {
                         Text(str("version").ifEmpty { "15.1.2" },
-                            Modifier.fillMaxSize().anchored("version", 20, 79, 1f),
+                            Modifier.fillMaxSize().anchored("version", 20, 79, 1f).draggable("version", 1f),
+                            style = LocalTextStyle.current.merge(shadow),
                             color = textColor, fontSize = (12 * int("versionScale", 100) / 100f).sp, fontFamily = family ?: FontFamily.Default)
                     }
-                    if (!bool("hideTips")) {
-                        Text("● New version found", Modifier.offset(22.dp, 95.dp),
-                            color = textColor.copy(alpha = .7f), fontSize = 12.sp, fontFamily = family ?: FontFamily.Default)
-                    }
+                    val line = if (bool("hideTips")) str("baseText").ifEmpty { "Based on Android" }
+                    else "● " + str("tipsText").ifEmpty { "New version found" }
+                    Text(line, Modifier.offset(22.dp, 95.dp), color = textColor.copy(alpha = .7f), fontSize = 12.sp,
+                        fontFamily = family ?: FontFamily.Default, style = LocalTextStyle.current.merge(shadow), maxLines = 1)
                     if (!bool("hideButton")) {
                         Text(
                             "Update",
@@ -570,7 +615,29 @@ class MainActivity : ComponentActivity() {
         Item(onClick = { load.launch(arrayOf("application/zip")) }) { Header(Icons.Rounded.Refresh, "Restore settings", "Load a backup zip") }
     }
 
-    private val assets = listOf("bg", "logo", "font")
+    @Composable
+    private fun Presets() {
+        (1..3).forEach { n ->
+            val file = File(filesDir, "preset$n.zip")
+            val saved = remember(images) { file.exists() }
+            Item {
+                Header(Icons.Rounded.Star, "Preset $n", if (saved) "Saved" else "Empty")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton({
+                        val ok = runCatching { backup(android.net.Uri.fromFile(file)) }.isSuccess
+                        images++
+                        toast(if (ok) "Preset saved" else "Save failed")
+                    }) { Text("Save current") }
+                    Button({
+                        val ok = runCatching { restore(android.net.Uri.fromFile(file)) }.isSuccess
+                        toast(if (ok) "Applied, restart Settings" else "Apply failed")
+                    }, enabled = saved) { Text("Apply") }
+                }
+            }
+        }
+    }
+
+    private val assets = listOf("bg", "bg_night", "logo", "font")
 
     private fun backup(uri: android.net.Uri) {
         ZipOutputStream(contentResolver.openOutputStream(uri, "wt")!!).use { zip ->

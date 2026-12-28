@@ -1,7 +1,9 @@
 package com.dre698.yuki.banner
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.*
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.view.*
@@ -98,7 +100,16 @@ class Hook : IXposedHookLoadPackage {
         val logo = root.byName<ImageView>("os_version_logo")
         val card = root.byName<View>("os_version_card") ?: return
 
-        if (cfg.getBoolean("customBg")) bitmap(c, "bg")?.let { bg.setImageBitmap(it) }
+        val night = c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        val bgName = when {
+            night && cfg.getBoolean("customNight") -> "bg_night"
+            cfg.getBoolean("customBg") -> "bg"
+            else -> null
+        }
+        bgName?.let { bitmap(c, it) }?.let { bg.setImageBitmap(it) }
+        val scrim = cfg.getInt("scrim", 0)
+        if (scrim > 0) bg.foreground = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.argb(scrim * 255 / 100, 0, 0, 0), Color.TRANSPARENT))
         bg.scaleType = ImageView.ScaleType.MATRIX
         bg.imageAlpha = cfg.getInt("opacity", 100) * 255 / 100
         val light = cfg.getInt("light", 0)
@@ -150,11 +161,21 @@ class Hook : IXposedHookLoadPackage {
             scaleY = scaleX
         }
 
+        if (cfg.getBoolean("shadow")) listOf("os_number", "os_base", "tv_new_version_tips").forEach {
+            root.byName<TextView>(it)?.setShadowLayer(4 * density, 0f, density, 0xB0000000.toInt())
+        }
+
         // Settings sets text after inflate, so values are re-applied before draw
         val enforce = ViewTreeObserver.OnPreDrawListener {
             var changed = false
             root.byName<TextView>("os_number")?.let {
                 if (version.isNotEmpty() && it.text.toString() != version) { it.text = version; changed = true }
+            }
+            listOf("os_base" to "baseText", "tv_new_version_tips" to "tipsText").forEach { (id, key) ->
+                val wanted = cfg.getString(key).orEmpty()
+                root.byName<TextView>(id)?.let {
+                    if (wanted.isNotEmpty() && it.text.toString() != wanted) { it.text = wanted; changed = true }
+                }
             }
             if (textColor != null) listOf("os_number", "os_base", "tv_new_version_tips").forEach { id ->
                 root.byName<TextView>(id)?.let {

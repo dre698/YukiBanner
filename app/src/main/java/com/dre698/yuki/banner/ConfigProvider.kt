@@ -19,7 +19,7 @@ class ConfigProvider : ContentProvider() {
         }
     }
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor? {
-        val name = uri.lastPathSegment?.takeIf { it == "bg" || it == "logo" || it == "font" } ?: return null
+        val name = uri.lastPathSegment?.takeIf { it == "bg" || it == "bg_night" || it == "logo" || it == "font" } ?: return null
         return ParcelFileDescriptor.open(File(context!!.filesDir, name), ParcelFileDescriptor.MODE_READ_ONLY)
     }
     override fun query(u: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?) = null
