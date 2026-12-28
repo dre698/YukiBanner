@@ -57,6 +57,8 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -711,6 +713,13 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
+    private fun Step(sign: String, enabled: Boolean, description: String, onClick: () -> Unit) {
+        FilledTonalIconButton(onClick, Modifier.size(36.dp).semantics { contentDescription = description }, enabled = enabled) {
+            Text(sign, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        }
+    }
+
+    @Composable
     private fun Range(key: String, label: String, default: Int, range: ClosedFloatingPointRange<Float>) {
         val value = int(key, default)
         val s = MaterialTheme.colorScheme
@@ -726,7 +735,11 @@ class MainActivity : ComponentActivity() {
                 Text("$value", Modifier.background(s.secondaryContainer, CircleShape).padding(horizontal = 14.dp, vertical = 6.dp),
                     s.onSecondaryContainer, style = MaterialTheme.typography.labelLarge)
             }
-            Slider(value.toFloat(), { put(key, it.toInt()) }, valueRange = range)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Step("−", value > range.start, "Decrease $label") { put(key, value - 1) }
+                Slider(value.toFloat(), { put(key, it.toInt()) }, Modifier.weight(1f).padding(horizontal = 8.dp), valueRange = range)
+                Step("+", value < range.endInclusive, "Increase $label") { put(key, value + 1) }
+            }
         }
     }
 
