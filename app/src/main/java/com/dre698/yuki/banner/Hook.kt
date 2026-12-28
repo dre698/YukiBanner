@@ -1,6 +1,9 @@
 package com.dre698.yuki.banner
 
 import android.content.Context
+import android.content.res.ColorStateList
+import android.os.SystemClock
+import android.widget.FrameLayout
 import android.content.res.Configuration
 import android.graphics.*
 import android.graphics.drawable.AnimatedImageDrawable
@@ -97,6 +100,43 @@ class Hook : IXposedHookLoadPackage {
 
     private fun bitmap(c: Context, name: String, cfg: Bundle): Bitmap? = BitmapFactory.decodeFile(fetch(c, name, cfg).path)
 
+    // One step per opening: Settings inflates the card twice in a row
+    private fun nextSlide(c: Context, count: Int): String {
+        val state = store(c).getSharedPreferences("yukibanner_stamps", 0)
+        var index = state.getInt("slide", -1)
+        val now = SystemClock.elapsedRealtime()
+        if (index < 0 || Math.abs(now - state.getLong("slide_at", 0)) > 2000) {
+            index = (index + 1) % count
+            state.edit().putInt("slide", index).putLong("slide_at", now).apply()
+        }
+        return "slide_${index % count}"
+    }
+
+    private fun roundCard(card: View, radius: Float) {
+        runCatching { XposedHelpers.callMethod(card, "setRadius", radius) }
+        card.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) = outline.setRoundRect(0, 0, view.width, view.height, radius)
+        }
+        card.clipToOutline = true
+    }
+
+    private fun addExtra(card: View, cfg: Bundle, color: Int?, face: Typeface?): TextView? {
+        val value = cfg.getString("extraText").orEmpty()
+        val parent = card as? ViewGroup ?: return null
+        if (value.isEmpty()) return null
+        val margin = (16 * card.resources.displayMetrics.density).toInt()
+        val view = TextView(card.context).apply {
+            text = value
+            textSize = 14f
+            setTextColor(color ?: Color.WHITE)
+            typeface = face ?: Typeface.DEFAULT_BOLD
+        }
+        return runCatching {
+            parent.addView(view, FrameLayout.LayoutParams(-2, -2).apply { setMargins(margin, margin, margin, margin) })
+            view
+        }.getOrNull()
+    }
+
     private fun apply(root: View) {
         val c = root.context
         XposedBridge.log("YukiBanner: banner found")
@@ -104,15 +144,15 @@ class Hook : IXposedHookLoadPackage {
         val bg = root.byName<ImageView>("os_version_bg")
         val logo = root.byName<ImageView>("os_version_logo")
         val card = root.byName<View>("os_version_card")
-        XposedBridge.log("YukiBanner: v2 bg=${bg != null} logo=${logo != null} card=${card != null} customBg=${cfg.getBoolean("customBg")} keys=${cfg.keySet().size}")
         if (bg == null || card == null) {
-            dump(root, 0)
+            XposedBridge.log("YukiBanner: card views not found")
             return
         }
 
         val night = c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         val bgName = when {
             night && cfg.getBoolean("customNight") -> "bg_night"
+            cfg.getBoolean("slideshow") && cfg.getInt("slideCount", 0) > 0 -> nextSlide(c, cfg.getInt("slideCount", 0))
             cfg.getBoolean("customBg") -> "bg"
             else -> null
         }
@@ -154,6 +194,11 @@ class Hook : IXposedHookLoadPackage {
             )
             bg.imageAlpha = 0
         }
+
+        val blur = cfg.getInt("blur", 0)
+        if (blur > 0) bg.setRenderEffect(RenderEffect.createBlurEffect(blur.toFloat(), blur.toFloat(), Shader.TileMode.CLAMP))
+        val radius = cfg.getInt("radius", -1)
+        if (radius >= 0) roundCard(card, radius * c.resources.displayMetrics.density)
 
         // Flattens image, video and scrim before the card rounds them, or the picture shows as a line on the corners
         if (scrim > 0) card.setLayerType(View.LAYER_TYPE_HARDWARE, null)
@@ -245,6 +290,14 @@ class Hook : IXposedHookLoadPackage {
         val cropY = cfg.getInt("cropY", 50) / 100f
         val matrix = Matrix()
 
+        val action = root.byName<View>("bt_new_version_button")
+        val actionText = cfg.getString("buttonText").orEmpty()
+        val actionColor = resolve(cfg.getString("buttonColor"))
+        val actionScale = cfg.getInt("buttonScale", 100) / 100f
+        if (actionColor != null) action?.backgroundTintList = ColorStateList.valueOf(actionColor)
+        val moveAction = listOf("X", "Y", "AnchorX", "AnchorY").any { cfg.getInt("button$it", 0) != 0 } || actionScale != 1f
+        val extra = addExtra(card, cfg, resolve(cfg.getString("extraColor")), face)
+
         // Settings sets text after inflate, so values are re-applied before draw
         val enforce = ViewTreeObserver.OnPreDrawListener {
             var changed = false
@@ -309,6 +362,25 @@ class Hook : IXposedHookLoadPackage {
                     if (place(it, card, cfg, "logo", d2.intrinsicWidth * fit, d2.intrinsicHeight * fit)) changed = true
                 }
             }
+            (action as? TextView)?.let {
+                if (actionText.isNotEmpty() && it.text.toString() != actionText) { it.text = actionText; changed = true }
+                val on = actionColor?.let { color -> if (Color.luminance(color) > .5f) Color.BLACK else Color.WHITE }
+                if (on != null && it.currentTextColor != on) { it.setTextColor(on); changed = true }
+            }
+            action?.takeIf { moveAction && it.width > 0 }?.let {
+                it.pivotX = 0f
+                it.pivotY = 0f
+                it.scaleX = actionScale
+                it.scaleY = actionScale
+                if (place(it, card, cfg, "button", it.width.toFloat(), it.height.toFloat())) changed = true
+            }
+            extra?.takeIf { it.width > 0 }?.let {
+                it.pivotX = 0f
+                it.pivotY = 0f
+                it.scaleX = cfg.getInt("extraScale", 100) / 100f
+                it.scaleY = it.scaleX
+                if (place(it, card, cfg, "extra", it.width.toFloat(), it.height.toFloat())) changed = true
+            }
             !changed
         }
         root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
@@ -353,13 +425,6 @@ class Hook : IXposedHookLoadPackage {
         view.translationX = x
         view.translationY = y
         return true
-    }
-
-    // Lists the real view ids when a layout does not match any known XOS version
-    private fun dump(view: View, depth: Int) {
-        val id = runCatching { view.resources.getResourceEntryName(view.id) }.getOrDefault("-")
-        XposedBridge.log("YukiBanner: tree $depth ${view.javaClass.simpleName} $id")
-        if (view is ViewGroup) for (i in 0 until view.childCount) dump(view.getChildAt(i), depth + 1)
     }
 
     private fun parse(hex: String?): Int? =

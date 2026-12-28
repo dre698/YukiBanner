@@ -10,7 +10,7 @@ import java.io.File
 class ConfigProvider : ContentProvider() {
     override fun onCreate() = true
     override fun call(method: String, arg: String?, extras: Bundle?) = Bundle().apply {
-        listOf("bg", "bg_night", "logo", "font").forEach { name ->
+        (listOf("bg", "bg_night", "logo", "font") + (0 until 20).map { "slide_$it" }).forEach { name ->
             val file = File(context!!.filesDir, name)
             if (file.exists()) putString("stamp_$name", "${file.lastModified()}:${file.length()}")
         }
@@ -23,7 +23,7 @@ class ConfigProvider : ContentProvider() {
         }
     }
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor? {
-        val name = uri.lastPathSegment?.takeIf { it == "bg" || it == "bg_night" || it == "logo" || it == "font" } ?: return null
+        val name = uri.lastPathSegment?.takeIf { it == "bg" || it == "bg_night" || it == "logo" || it == "font" || it.matches(Regex("slide_\\d{1,2}")) } ?: return null
         return ParcelFileDescriptor.open(File(context!!.filesDir, name), ParcelFileDescriptor.MODE_READ_ONLY)
     }
     override fun query(u: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?) = null

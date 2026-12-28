@@ -46,6 +46,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.PlatformTextStyle
@@ -108,7 +110,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val name = bgName()
-            val custom = name == "bg_night" || bool("customBg")
+            val custom = name != "bg" || bool("customBg")
             val seed = remember(name, custom, images) {
                 load(name, custom, "tran_bg_os_version")?.let(::bannerColor) ?: android.graphics.Color.WHITE
             }
@@ -124,7 +126,11 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun bgName() = if (isSystemInDarkTheme() && bool("customNight")) "bg_night" else "bg"
+    private fun bgName() = when {
+        isSystemInDarkTheme() && bool("customNight") -> "bg_night"
+        bool("slideshow") -> "slide_0"
+        else -> "bg"
+    }
 
     private fun Modifier.draggable(prefix: String, scale: Float) = pointerInput(prefix, scale) {
         var x = 0f
@@ -260,7 +266,12 @@ class MainActivity : ComponentActivity() {
                 Range("cropY", "Crop vertical (%)", 50, 0f..100f)
             }
         }
+        Section("Slideshow") { Slideshow() }
         Section("Adjust") {
+            Item {
+                Range("blur", "Blur (images)", 0, 0f..25f)
+                Range("radius", "Corner radius (-1 = stock)", -1, -1f..48f)
+            }
             Item {
                 Range("light", "Darken / lighten", 0, -100f..100f)
                 Range("opacity", "Opacity", 100, 0f..100f)
@@ -318,7 +329,21 @@ class MainActivity : ComponentActivity() {
     private fun MoreTab() {
         Section("Card") {
             Toggle("hideButton", "Hide Update button", "Remove the button on the card", Icons.Rounded.Close)
+            if (!bool("hideButton")) {
+                Item {
+                    Input("buttonText", "Button text (empty = original)")
+                    ColorChoice("buttonColor", "Button color")
+                }
+                Position("button")
+            }
             Toggle("hideTips", "Hide \"New version found\"", "Remove the hint and dot", Icons.Rounded.Notifications)
+        }
+        Section("Extra text") {
+            Item {
+                Input("extraText", "Any text, like your nickname")
+                ColorField("extraColor", "Extra text color")
+            }
+            if (str("extraText").isNotEmpty()) Position("extra")
         }
         Section("App") {
             Item {
@@ -333,7 +358,42 @@ class MainActivity : ComponentActivity() {
         }
         Section("Presets") { Presets() }
         Section("Backup") { BackupSection() }
-        Section("Debug") { Debug() }
+    }
+
+    @Composable
+    private fun ColorChoice(key: String, label: String) {
+        val follow = str(key) == "auto"
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Match banner color", Modifier.weight(1f))
+            Switch(follow, { put(key, if (follow) "" else "auto") })
+        }
+        if (!follow) ColorField(key, label)
+    }
+
+    @Composable
+    private fun Slideshow() {
+        val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+            if (uris.isNotEmpty()) {
+                var count = 0
+                uris.take(20).forEach { uri ->
+                    runCatching {
+                        contentResolver.openInputStream(uri)!!.use { input ->
+                            File(filesDir, "slide_$count").outputStream().use { input.copyTo(it) }
+                        }
+                        count++
+                    }
+                }
+                put("slideCount", count)
+                put("slideshow", count > 0)
+                images++
+            }
+        }
+        Item(onClick = { picker.launch("image/*") }) {
+            Header(Icons.Rounded.Add, "Choose slideshow images", "Up to 20, next one each time My Phone opens")
+        }
+        if (bool("slideshow")) Item(onClick = { put("slideshow", false); images++ }) {
+            Header(Icons.Rounded.Close, "Stop slideshow", "${int("slideCount")} images selected")
+        }
     }
 
     private fun Modifier.anchored(key: String, left: Int?, top: Int, scale: Float): Modifier {
@@ -474,7 +534,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Preview() {
         val name = bgName()
-        val customBg = name == "bg_night" || bool("customBg")
+        val customBg = name != "bg" || bool("customBg")
         val mode = int("logoMode")
         val bg = remember(name, customBg, images) { load(name, customBg, "tran_bg_os_version") }
         val logo = remember(mode, images) { load("logo", mode == 2, "tran_logo_os") }
@@ -495,14 +555,19 @@ class MainActivity : ComponentActivity() {
                 LocalTextStyle provides TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = true)),
             ) {
                 Box(
-                    Modifier.size(cardWidth.dp, height.dp).smoothCorners(if (old) 14.dp else 16.dp)
+                    Modifier.size(cardWidth.dp, height.dp).smoothCorners(int("radius", -1).let { if (it >= 0) it.dp else if (old) 14.dp else 16.dp })
                         .background(Color(0xFF17C964)),
                 ) {
                     val light = int("light")
                     val picture = remember(name, customBg, images) {
                         if (customBg) decodeBanner(File(filesDir, name), resources.displayMetrics.widthPixels * 2) else bg?.let { BitmapDrawable(resources, it) }
                     }
-                    picture?.let { BannerImage(it) }
+                    picture?.let {
+                        val blur = int("blur")
+                        Box(if (blur > 0) Modifier.fillMaxSize().blur((blur / density).dp) else Modifier.fillMaxSize()) {
+                            BannerImage(it)
+                        }
+                    }
                     val video = remember(name, customBg, images) {
                         if (customBg && picture == null) videoInfo(File(filesDir, name)) else null
                     }
@@ -570,13 +635,25 @@ class MainActivity : ComponentActivity() {
                     if (old && (!bool("hideTips") || !bool("hideBase"))) Text(line, Modifier.offset(22.dp, 95.dp), color = textColor.copy(alpha = .7f), fontSize = 12.sp,
                         fontFamily = family ?: FontFamily.Default, style = LocalTextStyle.current.merge(shadow), maxLines = 1)
                     if (!bool("hideButton")) {
+                        val custom = if (str("buttonColor") == "auto") remember(bg) { bg?.let { Color(bannerColor(it)) } }
+                        else color("buttonColor")
+                        val fill = custom ?: Color.White.copy(alpha = .35f)
                         Text(
-                            "Update",
-                            Modifier.align(if (old) Alignment.BottomEnd else Alignment.BottomCenter)
-                                .padding(end = if (old) 24.dp else 0.dp, bottom = if (old) 20.dp else 32.dp)
-                                .background(Color.White.copy(alpha = .35f), CircleShape)
+                            str("buttonText").ifEmpty { "Update" },
+                            Modifier.fillMaxSize()
+                                .anchored("button", if (old) 214 else null, height.toInt() - if (old) 50 else 62, int("buttonScale", 100) / 100f)
+                                .background(fill, CircleShape)
                                 .padding(horizontal = 16.dp, vertical = 7.dp),
-                            color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Default,
+                            color = if (custom != null && custom.luminance() > .5f) Color.Black else Color.White,
+                            fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Default,
+                        )
+                    }
+                    if (str("extraText").isNotEmpty()) {
+                        Text(
+                            str("extraText"),
+                            Modifier.fillMaxSize().anchored("extra", 16, 16, int("extraScale", 100) / 100f),
+                            color = color("extraColor") ?: Color.White,
+                            fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Default,
                         )
                     }
                 }
@@ -724,23 +801,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    @Composable
-    private fun Debug() {
-        val info = remember {
-            val file = File(dataDir, "shared_prefs/cfg.xml")
-            val read = runCatching { "${file.readText().length} chars" }.getOrElse { it.toString() }
-            listOf(
-                "uid=${android.os.Process.myUid()} pid=${android.os.Process.myPid()}",
-                "dir=$dataDir",
-                "cfg exists=${file.exists()} size=${file.length()}",
-                "read=$read",
-                "keys=${prefs.all.keys.sorted()}",
-                "bg=${File(filesDir, "bg").length()}",
-            ).joinToString("\n")
-        }
-        Item { Text(info, fontSize = 12.sp) }
-    }
-
     private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
 
     private fun typeface(file: File) = runCatching { android.graphics.Typeface.Builder(file).build() }.getOrNull()
@@ -787,7 +847,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private val assets = listOf("bg", "bg_night", "logo", "font")
+    private val assets = listOf("bg", "bg_night", "logo", "font") + (0 until 20).map { "slide_$it" }
 
     private fun backup(uri: android.net.Uri) {
         ZipOutputStream(contentResolver.openOutputStream(uri, "wt")!!).use { zip ->
