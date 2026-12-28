@@ -182,7 +182,10 @@ internal fun MainActivity.LogoTab() {
             Reveal(!follow) { Item { ColorField("logoColor", "Logo color") } }
         }
     }
-    Reveal(mode != 3) { Section("Position") { Position("logo") } }
+    Reveal(mode != 3) {
+        Section("Shadow") { ShadowSwitch("logo") }
+        Section("Position") { Position("logo") }
+    }
 }
 
 @Composable
@@ -208,7 +211,6 @@ internal fun MainActivity.VersionTab() {
             TextStyleOptions("tipsColor", "tips")
         }
     }
-    Section("Shadow") { Toggle("shadow", "Shadow", "Logo, texts and button stay readable on bright images", Icons.Rounded.Edit) }
 }
 
 @Composable
@@ -248,6 +250,14 @@ internal fun MainActivity.TextLook(prefix: String, boldByDefault: Boolean = fals
         }
         Range("${prefix}Alpha", "Opacity (%)", 100, 0f..100f)
     }
+    ShadowSwitch(prefix)
+}
+
+// Falls back to the old single "shadow" switch until this one is touched
+@Composable
+internal fun MainActivity.ShadowSwitch(prefix: String) {
+    val on = bool("${prefix}Shadow", bool("shadow"))
+    SwitchItem(Icons.Rounded.Edit, "Shadow", "Keeps it readable on bright images", on) { put("${prefix}Shadow", !on) }
 }
 
 @Composable

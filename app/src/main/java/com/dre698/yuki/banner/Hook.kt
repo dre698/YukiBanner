@@ -317,16 +317,22 @@ class Hook : IXposedHookLoadPackage {
         val extra = addExtra(card, cfg, resolve(cfg.getString("extraColor")), face)
         extra?.typeface = Typeface.create(face ?: Typeface.DEFAULT, fontStyle(cfg, "extra", true))
         extra?.alpha = cfg.getInt("extraAlpha", 100) / 100f
-        if (cfg.getBoolean("shadow")) {
-            listOf("os_number", "os_base", "tv_new_version_tips", "bt_new_version_button").forEach {
-                (root.byName<View>(it) as? TextView)?.textShadow(density)
-            }
-            extra?.textShadow(density)
-            listOfNotNull(logo, root.byName<View>("iv_update_dot")).forEach {
-                it.setRenderEffect(shadowEffect(density))
-                // lets the shadow spill past the view edges
-                (it.parent as? ViewGroup)?.clipChildren = false
-            }
+        // Falls back to the old single "shadow" switch until the element has its own
+        fun shadowed(key: String) = cfg.getBoolean("${key}Shadow", cfg.getBoolean("shadow"))
+        listOf(
+            "os_number" to "version", "os_base" to "base",
+            "tv_new_version_tips" to "tips", "bt_new_version_button" to "button",
+        ).forEach { (id, key) ->
+            if (shadowed(key)) (root.byName<View>(id) as? TextView)?.textShadow(density)
+        }
+        if (shadowed("extra")) extra?.textShadow(density)
+        listOfNotNull(
+            logo.takeIf { shadowed("logo") },
+            root.byName<View>("iv_update_dot").takeIf { shadowed("tips") },
+        ).forEach {
+            it.setRenderEffect(shadowEffect(density))
+            // lets the shadow spill past the view edges
+            (it.parent as? ViewGroup)?.clipChildren = false
         }
         // Built once, so bold is not stacked on an already styled face on every frame
         val faces = listOf(number to "version", base to "base", tips to "tips").associate { (view, key) ->

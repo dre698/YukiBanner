@@ -201,12 +201,12 @@ internal fun MainActivity.Preview() {
                 if (srcWidth > 0 && srcHeight > 0) Box(Modifier.fillMaxSize().cropGesture(srcWidth, srcHeight))
                 Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
                     listOf(Color.Black.copy(alpha = int("scrim") / 100f), Color.Transparent))))
-                val shadow = if (bool("shadow")) TextStyle(shadow = Shadow(Color(0xB0000000), Offset(0f, LocalDensity.current.density), 4 * LocalDensity.current.density))
+                val px = LocalDensity.current.density
+                fun shadowed(key: String) = bool("${key}Shadow", bool("shadow"))
+                fun shadow(key: String) = if (shadowed(key)) TextStyle(shadow = Shadow(Color(0xB0000000), Offset(0f, px), 4 * px))
                 else TextStyle()
-                val logoShadow = if (bool("shadow")) {
-                    val px = LocalDensity.current.density
-                    Modifier.graphicsLayer { renderEffect = shadowEffect(px).asComposeRenderEffect() }
-                } else Modifier
+                val logoShadow = if (shadowed("logo")) Modifier.graphicsLayer { renderEffect = shadowEffect(px).asComposeRenderEffect() }
+                else Modifier
                 val auto = remember(bg) { bg?.let { Color(bannerColor(it)) } }
                 val customFont = bool("customFont")
                 val customLogoFont = bool("customLogoFont")
@@ -250,7 +250,7 @@ internal fun MainActivity.Preview() {
                             .alpha(int("versionAlpha", 100) / 100f),
                         fontWeight = if (bool("versionBold")) FontWeight.Bold else null,
                         fontStyle = if (bool("versionItalic")) FontStyle.Italic else null,
-                        style = LocalTextStyle.current.merge(shadow),
+                        style = LocalTextStyle.current.merge(shadow("version")),
                         color = chosen("textColor") ?: Color.White,
                         fontSize = (12 * int("versionScale", 100) / 100f).sp, fontFamily = familyOf(face, "version"))
                 }
@@ -265,7 +265,7 @@ internal fun MainActivity.Preview() {
                             fontStyle = if (bool("${spot}Italic")) FontStyle.Italic else null,
                             color = chosen("${spot}Color") ?: Color.White.copy(alpha = .7f),
                             fontSize = (12 * int("${spot}Scale", 100) / 100f).sp,
-                            fontFamily = familyOf(face, spot), style = LocalTextStyle.current.merge(shadow), maxLines = 1)
+                            fontFamily = familyOf(face, spot), style = LocalTextStyle.current.merge(shadow(spot)), maxLines = 1)
                     }
                 }
                 if (!bool("hideButton")) {
@@ -282,7 +282,7 @@ internal fun MainActivity.Preview() {
                         color = if (custom != null && custom.luminance() > .5f) Color.Black else Color.White,
                         fontSize = 12.sp, fontWeight = if (bool("buttonBold", true)) FontWeight.Bold else FontWeight.Normal,
                         fontStyle = if (bool("buttonItalic")) FontStyle.Italic else null, fontFamily = FontFamily.Default,
-                        style = LocalTextStyle.current.merge(shadow),
+                        style = LocalTextStyle.current.merge(shadow("button")),
                     )
                 }
                 if (str("extraText").isNotEmpty()) {
@@ -294,7 +294,7 @@ internal fun MainActivity.Preview() {
                         fontSize = 14.sp, fontWeight = if (bool("extraBold", true)) FontWeight.Bold else FontWeight.Normal,
                         fontStyle = if (bool("extraItalic")) FontStyle.Italic else null,
                         fontFamily = familyOf(face, "extra", true),
-                        style = LocalTextStyle.current.merge(shadow),
+                        style = LocalTextStyle.current.merge(shadow("extra")),
                     )
                 }
             }
