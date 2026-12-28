@@ -32,3 +32,7 @@ For release signing, put your keystore at `app/release.jks` (alias `yuki`) and s
 GitHub Actions secrets: `KEYSTORE_B64`, `KEYSTORE_PASSWORD`, `TG_TOKEN`, `TG_CHAT_ID`, `TG_TOPIC_ID`.
 
 Pushing a tag also publishes a GitHub Release, with notes taken from the commit messages since the previous build.
+
+## License
+
+Licensed under the GNU Affero General Public License v3.0 (AGPL-3.0). See [LICENSE](LICENSE).
