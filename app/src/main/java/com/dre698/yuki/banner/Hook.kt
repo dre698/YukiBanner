@@ -60,7 +60,10 @@ class Hook : IXposedHookLoadPackage {
         if (live != null) {
             val edit = cache.edit().clear()
             live.keySet().forEach { k ->
-                when (val v = live.get(k)) {
+                // The type is unknown here, and every typed getter needs to know it
+                @Suppress("DEPRECATION")
+                val v = live.get(k)
+                when (v) {
                     is Int -> edit.putInt(k, v)
                     is Boolean -> edit.putBoolean(k, v)
                     is String -> edit.putString(k, v)

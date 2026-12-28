@@ -548,7 +548,7 @@ class MainActivity : ComponentActivity() {
             picture.alpha = alpha
             if (light == 0) picture.clearColorFilter() else {
                 val base = if (light > 0) 255 else 0
-                picture.setColorFilter(
+                picture.colorFilter = android.graphics.PorterDuffColorFilter(
                     android.graphics.Color.argb(kotlin.math.abs(light) * 255 / 100, base, base, base),
                     android.graphics.PorterDuff.Mode.SRC_ATOP,
                 )
