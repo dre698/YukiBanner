@@ -64,6 +64,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.materialkolor.PaletteStyle
@@ -423,6 +431,18 @@ class MainActivity : ComponentActivity() {
         })
     }
 
+    // Everything is flattened first and the corners are cut once, so nothing under the scrim bleeds through the edge
+    private fun Modifier.smoothCorners(radius: Dp) = graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+        .drawWithContent {
+            drawContent()
+            val outside = Path().apply {
+                fillType = PathFillType.EvenOdd
+                addRect(Rect(Offset.Zero, size))
+                addRoundRect(RoundRect(Rect(Offset.Zero, size), CornerRadius(radius.toPx())))
+            }
+            drawPath(outside, Color.Black, blendMode = BlendMode.Clear)
+        }
+
     private fun color(key: String): Color? = str(key).takeIf { it.isNotBlank() }?.let {
         runCatching { Color(android.graphics.Color.parseColor("#" + it.removePrefix("#"))) }.getOrNull()
     }
@@ -450,7 +470,7 @@ class MainActivity : ComponentActivity() {
                 LocalTextStyle provides TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = true)),
             ) {
                 Box(
-                    Modifier.size(316.dp, height.dp).clip(RoundedCornerShape(14.dp))
+                    Modifier.size(316.dp, height.dp).smoothCorners(14.dp)
                         .background(Color(0xFF17C964)),
                 ) {
                     val light = int("light")

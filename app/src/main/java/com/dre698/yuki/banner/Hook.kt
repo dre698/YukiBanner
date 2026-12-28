@@ -150,6 +150,9 @@ class Hook : IXposedHookLoadPackage {
             bg.imageAlpha = 0
         }
 
+        // Flattens image, video and scrim before the card rounds them, or the picture shows as a line on the corners
+        if (scrim > 0) card.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+
         // Picked only when a color follows the banner, then remembered until the file or filters change
         val auto by lazy<Int?> {
             val stamps = store(c).getSharedPreferences("yukibanner_stamps", 0)
