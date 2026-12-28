@@ -54,9 +54,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.layout
@@ -162,22 +159,6 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Screen() {
         var tab by remember { mutableIntStateOf(0) }
-        // Scrolling up shrinks the preview first; it grows back once the page is at the top
-        var hidden by remember { mutableFloatStateOf(0f) }
-        val range = remember { floatArrayOf(0f) }
-        val collapse = remember {
-            object : NestedScrollConnection {
-                fun move(delta: Float): Offset {
-                    val old = hidden.coerceIn(0f, range[0])
-                    hidden = (old - delta).coerceIn(0f, range[0])
-                    return Offset(0f, old - hidden)
-                }
-                override fun onPreScroll(available: Offset, source: NestedScrollSource) =
-                    if (available.y < 0) move(available.y) else Offset.Zero
-                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) =
-                    if (available.y > 0) move(available.y) else Offset.Zero
-            }
-        }
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.systemBarsPadding().imePadding()) {
                 Row(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -187,24 +168,12 @@ class MainActivity : ComponentActivity() {
                         Icon(Icons.Rounded.Refresh, "Restart Settings")
                     }
                 }
-                // Scaled as a layer, so the preview is not recomposed on every scroll frame
-                Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp).layout { measurable, constraints ->
-                    val full = measurable.measure(constraints)
-                    range[0] = (full.height - 110.dp.roundToPx()).coerceAtLeast(0).toFloat()
-                    val height = full.height - hidden.coerceIn(0f, range[0]).toInt()
-                    layout(full.width, height) {
-                        full.placeWithLayer(0, 0) {
-                            scaleX = if (full.height > 0) height.toFloat() / full.height else 1f
-                            scaleY = scaleX
-                            transformOrigin = TransformOrigin(0.5f, 0f)
-                        }
-                    }
-                }) { Preview() }
+                Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) { Preview() }
                 // Full-width slide in the order of the tabs. The spring starts fast and settles without bouncing
                 val slide = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow, IntOffset.VisibilityThreshold)
                 AnimatedContent(
                     targetState = tab,
-                    modifier = Modifier.weight(1f).clipToBounds().nestedScroll(collapse),
+                    modifier = Modifier.weight(1f).clipToBounds(),
                     transitionSpec = {
                         val side = if (targetState > initialState) 1 else -1
                         slideInHorizontally(slide) { it * side } togetherWith slideOutHorizontally(slide) { -it * side }
