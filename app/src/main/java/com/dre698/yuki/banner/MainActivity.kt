@@ -46,6 +46,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shadow
@@ -101,7 +104,7 @@ class MainActivity : ComponentActivity() {
     private var images by mutableIntStateOf(0)
 
     private fun int(k: String, d: Int = 0): Int { rev; return prefs.getInt(k, d) }
-    private fun bool(k: String): Boolean { rev; return prefs.getBoolean(k, false) }
+    private fun bool(k: String, d: Boolean = false): Boolean { rev; return prefs.getBoolean(k, d) }
     private fun str(k: String): String { rev; return prefs.getString(k, "").orEmpty() }
     private fun put(k: String, v: Any) {
         prefs.edit().apply {
@@ -355,7 +358,21 @@ class MainActivity : ComponentActivity() {
             put(colorKey, if (follow) "" else "auto")
         }
         Reveal(!follow) { Item { ColorField(colorKey, "Text color") } }
+        TextLook(prefix)
         Position(prefix)
+    }
+
+    @Composable
+    private fun TextLook(prefix: String, boldByDefault: Boolean = false) {
+        val bold = bool("${prefix}Bold", boldByDefault)
+        val italic = bool("${prefix}Italic")
+        Item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ToggleButton(bold, { put("${prefix}Bold", it) }, Modifier.weight(1f)) { Text("Bold") }
+                ToggleButton(italic, { put("${prefix}Italic", it) }, Modifier.weight(1f)) { Text("Italic") }
+            }
+            Range("${prefix}Alpha", "Opacity (%)", 100, 0f..100f)
+        }
     }
 
     @Composable
@@ -375,7 +392,10 @@ class MainActivity : ComponentActivity() {
                 Input("extraText", "Any text, like your nickname")
                 ColorField("extraColor", "Extra text color")
             }
-            Reveal(str("extraText").isNotEmpty()) { Position("extra") }
+            Reveal(str("extraText").isNotEmpty()) {
+                TextLook("extra", true)
+                Position("extra")
+            }
         }
         Section("App") {
             Item {
@@ -390,6 +410,7 @@ class MainActivity : ComponentActivity() {
         }
         Section("Presets") { Presets() }
         Section("Backup") { BackupSection() }
+        Section("Reset") { ResetItem() }
     }
 
     @Composable
@@ -562,6 +583,38 @@ class MainActivity : ComponentActivity() {
         runCatching { Color(android.graphics.Color.parseColor("#" + it.removePrefix("#"))) }.getOrNull()
     }
 
+    private fun Modifier.cropGesture(width: Int, height: Int) = pointerInput(width, height) {
+        var zoom = prefs.getInt("cropZoom", 100).toFloat()
+        var x = prefs.getInt("cropX", 50).toFloat()
+        var y = prefs.getInt("cropY", 50).toFloat()
+        // the sliders may have changed a value since the last gesture
+        fun sync(value: Float, key: String, default: Int) =
+            prefs.getInt(key, default).let { if (kotlin.math.abs(value - it) >= 1f) it.toFloat() else value }
+        detectTransformGestures { _, pan, change, _ ->
+            zoom = (sync(zoom, "cropZoom", 100) * change).coerceIn(100f, 300f)
+            x = sync(x, "cropX", 50)
+            y = sync(y, "cropY", 50)
+            val scale = maxOf(size.width / width.toFloat(), size.height / height.toFloat()) * zoom / 100f
+            val overX = size.width - width * scale
+            val overY = size.height - height * scale
+            if (overX < -1f) x = (x + pan.x / overX * 100f).coerceIn(0f, 100f)
+            if (overY < -1f) y = (y + pan.y / overY * 100f).coerceIn(0f, 100f)
+            put("cropZoom", (zoom + .5f).toInt())
+            put("cropX", (x + .5f).toInt())
+            put("cropY", (y + .5f).toInt())
+        }
+    }
+
+    private fun fontStyleOf(bold: Boolean, italic: Boolean) =
+        (if (bold) android.graphics.Typeface.BOLD else 0) or (if (italic) android.graphics.Typeface.ITALIC else 0)
+
+    // A picked font gets bold and italic from the typeface itself, the default one from the Text parameters
+    private fun familyOf(base: android.graphics.Typeface?, prefix: String, boldByDefault: Boolean = false): FontFamily {
+        if (base == null) return FontFamily.Default
+        val style = fontStyleOf(bool("${prefix}Bold", boldByDefault), bool("${prefix}Italic"))
+        return FontFamily(android.graphics.Typeface.create(base, style))
+    }
+
     // Drawn in the card's own coordinates (316dp wide), then scaled
     @Composable
     private fun Preview() {
@@ -618,21 +671,26 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
+                    val srcWidth = picture?.intrinsicWidth ?: video?.width ?: 0
+                    val srcHeight = picture?.intrinsicHeight ?: video?.height ?: 0
+                    if (srcWidth > 0 && srcHeight > 0) Box(Modifier.fillMaxSize().cropGesture(srcWidth, srcHeight))
                     Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
                         listOf(Color.Black.copy(alpha = int("scrim") / 100f), Color.Transparent))))
                     val shadow = if (bool("shadow")) TextStyle(shadow = Shadow(Color(0xB0000000), Offset(0f, LocalDensity.current.density), 4 * LocalDensity.current.density))
                     else TextStyle()
                     val auto = remember(bg) { bg?.let { Color(bannerColor(it)) } }
                     val customFont = bool("customFont")
-                    val family = remember(customFont, images) {
-                        if (customFont) typeface(File(filesDir, "font"))?.let { FontFamily(it) } else null
+                    val customLogoFont = bool("customLogoFont")
+                    val face = remember(customFont, images) { if (customFont) typeface(File(filesDir, "font")) else null }
+                    val logoFace = remember(customLogoFont, face, images) {
+                        if (customLogoFont) typeface(File(filesDir, "logoFont")) ?: face else face
                     }
                     val logoScale = int("logoScale", 100) / 100f
                     val tint = if (str("logoColor") == "auto") auto else color("logoColor")
                     // A text logo is the same bitmap the hook puts in the logo view
                     val art = if (mode == 1) textBitmap(
                         str("logoText"), (tint ?: Color.White).toArgb(),
-                        if (customFont) typeface(File(filesDir, "font")) else null,
+                        logoFace,
                     ) else logo
                     if (mode != 3) art?.let {
                         // XOS 15 fits it in 128x48, newer cards in 240x48, and their own logo keeps its real size
@@ -658,10 +716,13 @@ class MainActivity : ComponentActivity() {
                     fun chosen(key: String) = if (str(key) == "auto") textAuto else color(key)
                     if (!bool("hideVersion")) {
                         Text(str("version").ifEmpty { if (old) "15.1.2" else "$variant.0.0" },
-                            Modifier.fillMaxSize().anchored("version", if (old) 20 else null, if (old) 79 else height.toInt() - 94, 1f).draggable("version", 1f),
+                            Modifier.fillMaxSize().anchored("version", if (old) 20 else null, if (old) 79 else height.toInt() - 94, 1f).draggable("version", 1f)
+                                .alpha(int("versionAlpha", 100) / 100f),
+                            fontWeight = if (bool("versionBold")) FontWeight.Bold else null,
+                            fontStyle = if (bool("versionItalic")) FontStyle.Italic else null,
                             style = LocalTextStyle.current.merge(shadow),
                             color = chosen("textColor") ?: Color.White,
-                            fontSize = (12 * int("versionScale", 100) / 100f).sp, fontFamily = family ?: FontFamily.Default)
+                            fontSize = (12 * int("versionScale", 100) / 100f).sp, fontFamily = familyOf(face, "version"))
                     }
                     // Both share one spot on the card, so the hint wins unless it is hidden
                     val spot = if (!bool("hideTips")) "tips" else "base"
@@ -669,10 +730,12 @@ class MainActivity : ComponentActivity() {
                         val line = if (spot == "tips") "● " + str("tipsText").ifEmpty { "New version found" }
                         else str("baseText").ifEmpty { "Based on Android" }
                         key(spot) {
-                            Text(line, Modifier.fillMaxSize().anchored(spot, 22, 95, 1f).draggable(spot, 1f),
+                            Text(line, Modifier.fillMaxSize().anchored(spot, 22, 95, 1f).draggable(spot, 1f).alpha(int("${spot}Alpha", 100) / 100f),
+                                fontWeight = if (bool("${spot}Bold")) FontWeight.Bold else null,
+                                fontStyle = if (bool("${spot}Italic")) FontStyle.Italic else null,
                                 color = chosen("${spot}Color") ?: Color.White.copy(alpha = .7f),
                                 fontSize = (12 * int("${spot}Scale", 100) / 100f).sp,
-                                fontFamily = family ?: FontFamily.Default, style = LocalTextStyle.current.merge(shadow), maxLines = 1)
+                                fontFamily = familyOf(face, spot), style = LocalTextStyle.current.merge(shadow), maxLines = 1)
                         }
                     }
                     if (!bool("hideButton")) {
@@ -692,9 +755,12 @@ class MainActivity : ComponentActivity() {
                     if (str("extraText").isNotEmpty()) {
                         Text(
                             str("extraText"),
-                            Modifier.fillMaxSize().anchored("extra", 16, 16, int("extraScale", 100) / 100f),
+                            Modifier.fillMaxSize().anchored("extra", 16, 16, int("extraScale", 100) / 100f)
+                                .alpha(int("extraAlpha", 100) / 100f),
                             color = color("extraColor") ?: Color.White,
-                            fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Default,
+                            fontSize = 14.sp, fontWeight = if (bool("extraBold", true)) FontWeight.Bold else FontWeight.Normal,
+                            fontStyle = if (bool("extraItalic")) FontStyle.Italic else null,
+                            fontFamily = familyOf(face, "extra", true),
                         )
                     }
                 }
@@ -865,10 +931,36 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun FontSection() {
-        Picker("font", "Choose font", "TTF or OTF, for version and logo text", "*/*", { typeface(it) != null }) {
+        Picker("font", "Choose font", "TTF or OTF, for all banner text", "*/*", { typeface(it) != null }) {
             put("customFont", true)
         }
         Reveal(bool("customFont")) { Item(onClick = { put("customFont", false) }) { Header(Icons.Rounded.Delete, "Use default font", "Remove your font") } }
+        Picker("logoFont", "Choose logo font", "Only for the text logo", "*/*", { typeface(it) != null }) {
+            put("customLogoFont", true)
+        }
+        Reveal(bool("customLogoFont")) { Item(onClick = { put("customLogoFont", false) }) { Header(Icons.Rounded.Delete, "Use main font for logo", "Remove the logo font") } }
+    }
+
+    @Composable
+    private fun ResetItem() {
+        var asking by remember { mutableStateOf(false) }
+        Item(onClick = { asking = true }) { Header(Icons.Rounded.Delete, "Reset everything", "Back to the default banner, presets are kept") }
+        if (asking) AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text("Reset everything?") },
+            text = { Text("All settings, images and fonts are removed. Saved presets stay.") },
+            confirmButton = {
+                TextButton({
+                    asking = false
+                    prefs.edit().clear().apply()
+                    assets.forEach { File(filesDir, it).delete() }
+                    rev++
+                    images++
+                    toast("Reset done, restart Settings")
+                }) { Text("Reset") }
+            },
+            dismissButton = { TextButton({ asking = false }) { Text("Cancel") } },
+        )
     }
 
     @Composable
@@ -905,7 +997,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private val assets = listOf("bg", "bg_night", "logo", "font") + (0 until 20).map { "slide_$it" }
+    private val assets = listOf("bg", "bg_night", "logo", "font", "logoFont") + (0 until 20).map { "slide_$it" }
 
     private fun backup(uri: android.net.Uri) {
         ZipOutputStream(contentResolver.openOutputStream(uri, "wt")!!).use { zip ->

@@ -228,10 +228,14 @@ class Hook : IXposedHookLoadPackage {
             runCatching { Typeface.Builder(fetch(c, "font", cfg)).build() }.getOrNull()
         } else null
 
+        val logoFace = if (cfg.getBoolean("customLogoFont")) {
+            runCatching { Typeface.Builder(fetch(c, "logoFont", cfg)).build() }.getOrNull() ?: face
+        } else face
+
         when (cfg.getInt("logoMode", 0)) {
             0 -> logoColor?.let { logo?.setColorFilter(it, PorterDuff.Mode.SRC_IN) }
             1 -> logo?.apply {
-                setImageBitmap(textBitmap(cfg.getString("logoText") ?: "", logoColor ?: Color.WHITE, face))
+                setImageBitmap(textBitmap(cfg.getString("logoText") ?: "", logoColor ?: Color.WHITE, logoFace))
                 scaleType = ImageView.ScaleType.FIT_START
             }
             2 -> logo?.apply {
@@ -310,6 +314,16 @@ class Hook : IXposedHookLoadPackage {
         if (actionColor != null) action?.backgroundTintList = ColorStateList.valueOf(actionColor)
         val moveAction = listOf("X", "Y", "AnchorX", "AnchorY").any { cfg.getInt("button$it", 0) != 0 } || actionScale != 1f
         val extra = addExtra(card, cfg, resolve(cfg.getString("extraColor")), face)
+        extra?.typeface = Typeface.create(face ?: Typeface.DEFAULT, fontStyle(cfg, "extra", true))
+        extra?.alpha = cfg.getInt("extraAlpha", 100) / 100f
+        // Built once, so bold is not stacked on an already styled face on every frame
+        val faces = listOf(number to "version", base to "base", tips to "tips").associate { (view, key) ->
+            val style = fontStyle(cfg, key)
+            view to if (style == Typeface.NORMAL) face else Typeface.create(face ?: view?.typeface, style)
+        }
+        val alphas = listOf(number to "version", base to "base", tips to "tips", dot to "tips")
+            .map { (view, key) -> view to cfg.getInt("${key}Alpha", 100) / 100f }
+            .filter { it.second != 1f }
 
         // Settings sets text after inflate, so values are re-applied before draw
         val enforce = ViewTreeObserver.OnPreDrawListener {
@@ -323,8 +337,12 @@ class Hook : IXposedHookLoadPackage {
             texts.forEach { (view, color) ->
                 if (view != null) {
                     if (color != null && view.currentTextColor != color) { view.setTextColor(color); changed = true }
-                    if (face != null && view.typeface != face) { view.typeface = face; changed = true }
+                    val wanted = faces[view]
+                    if (wanted != null && view.typeface != wanted) { view.typeface = wanted; changed = true }
                 }
+            }
+            alphas.forEach { (view, alpha) ->
+                if (view != null && view.alpha != alpha) { view.alpha = alpha; changed = true }
             }
             lines.forEach { (key, view) ->
                 if (view != null && view.width > 0) {
@@ -461,6 +479,10 @@ class Hook : IXposedHookLoadPackage {
         view.translationY = y
         return true
     }
+
+    private fun fontStyle(cfg: Bundle, key: String, boldByDefault: Boolean = false) =
+        (if (cfg.getBoolean("${key}Bold", boldByDefault)) Typeface.BOLD else 0) or
+            (if (cfg.getBoolean("${key}Italic")) Typeface.ITALIC else 0)
 
     private fun parse(hex: String?): Int? =
         hex?.takeIf { it.isNotBlank() }?.let { runCatching { Color.parseColor("#" + it.removePrefix("#")) }.getOrNull() }
