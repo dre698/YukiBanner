@@ -112,9 +112,14 @@ class Hook : IXposedHookLoadPackage {
         val c = root.context
         XposedBridge.log("YukiBanner: banner found")
         val cfg = config(c) ?: return
-        val bg = root.byName<ImageView>("os_version_bg") ?: return
+        val bg = root.byName<ImageView>("os_version_bg")
         val logo = root.byName<ImageView>("os_version_logo")
-        val card = root.byName<View>("os_version_card") ?: return
+        val card = root.byName<View>("os_version_card")
+        XposedBridge.log("YukiBanner: v2 bg=${bg != null} logo=${logo != null} card=${card != null} customBg=${cfg.getBoolean("customBg")} keys=${cfg.keySet().size}")
+        if (bg == null || card == null) {
+            dump(root, 0)
+            return
+        }
 
         val night = c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         val bgName = when {
@@ -355,6 +360,13 @@ class Hook : IXposedHookLoadPackage {
         view.translationX = x
         view.translationY = y
         return true
+    }
+
+    // Lists the real view ids when a layout does not match any known XOS version
+    private fun dump(view: View, depth: Int) {
+        val id = runCatching { view.resources.getResourceEntryName(view.id) }.getOrDefault("-")
+        XposedBridge.log("YukiBanner: tree $depth ${view.javaClass.simpleName} $id")
+        if (view is ViewGroup) for (i in 0 until view.childCount) dump(view.getChildAt(i), depth + 1)
     }
 
     private fun parse(hex: String?): Int? =
