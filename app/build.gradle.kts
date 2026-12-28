@@ -3,6 +3,14 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+fun gitOutput(vararg args: String): String? = runCatching {
+    providers.exec { commandLine("git", *args) }.standardOutput.asText.get().trim()
+}.getOrNull()
+
+// versionCode follows the commit count; versionName follows the latest git tag (or short hash).
+val gitCommitCount = gitOutput("rev-list", "--count", "HEAD")?.toIntOrNull() ?: 1
+val gitVersionName = gitOutput("describe", "--tags", "--always", "--abbrev=0")?.ifEmpty { null } ?: "dev"
+
 android {
     namespace = "com.dre698.yuki.banner"
     compileSdk = 36
@@ -10,8 +18,8 @@ android {
         applicationId = "com.dre698.yuki.banner"
         minSdk = 31
         targetSdk = 35
-        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
-        versionName = "1.0"
+        versionCode = gitCommitCount
+        versionName = gitVersionName
     }
     signingConfigs {
         create("release") {
