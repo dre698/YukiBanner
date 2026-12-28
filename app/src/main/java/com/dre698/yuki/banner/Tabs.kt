@@ -44,7 +44,7 @@ internal fun MainActivity.Screen() {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.systemBarsPadding().imePadding()) {
             Row(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("YukiBanner", Modifier.weight(1f),
+                Text("Yuki Banner", Modifier.weight(1f),
                     style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 AnimatedVisibility(history.isNotEmpty(), enter = expandHorizontally() + fadeIn(), exit = shrinkHorizontally() + fadeOut()) {
                     FilledTonalIconButton(::undo, Modifier.padding(end = 8.dp).size(48.dp)) {

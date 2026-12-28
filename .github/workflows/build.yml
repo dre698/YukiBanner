@@ -47,7 +47,7 @@ jobs:
             -F chat_id="$TG_CHAT_ID" \
             -F message_thread_id="$TG_TOPIC_ID" \
             -F document=@"${{ steps.apk.outputs.file }}" \
-            --form-string "caption=YukiBanner ${{ steps.apk.outputs.version }} (${{ steps.apk.outputs.count }})
+            --form-string "caption=Yuki Banner ${{ steps.apk.outputs.version }} (${{ steps.apk.outputs.count }})
           ${MSG:0:800}" > /dev/null
 
       # Tags are pushed again for the same version, so the old release is replaced (the tag itself is kept).

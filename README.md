@@ -1,4 +1,4 @@
-# YukiBanner
+# Yuki Banner
 
 LSPosed module that customizes the XOS banner in **Settings** (Infinix).
 
