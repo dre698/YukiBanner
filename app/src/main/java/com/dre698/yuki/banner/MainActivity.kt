@@ -402,12 +402,21 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun Segments(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
             labels.forEachIndexed { i, label ->
                 ToggleButton(
                     checked = selected == i,
                     onCheckedChange = { onSelect(i) },
                     modifier = Modifier.weight(1f).height(48.dp),
+                    shapes = when (i) {
+                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        labels.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                    },
+                    colors = ToggleButtonDefaults.toggleButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
                     contentPadding = PaddingValues(horizontal = 4.dp),
                 ) { Text(label, maxLines = 1) }
             }
