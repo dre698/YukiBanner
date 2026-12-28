@@ -9,6 +9,12 @@ import android.os.Looper
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -65,9 +71,11 @@ internal fun MainActivity.StickerPreview(index: Int) {
         val effect = shadowEffect(px, int("${key}ShadowBlur", 4), shade.toArgb())
         Modifier.graphicsLayer { renderEffect = effect.asComposeRenderEffect() }
     } else Modifier
+    val outline = if (expanded[key] == true) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary) else Modifier
     Box(
         Modifier.fillMaxSize().anchored(key, stickerLeft(index), 16, scale).size(w.dp, h.dp).draggable(key, scale)
             .graphicsLayer { rotationZ = rotation }
+            .then(outline)
             .alpha(int("${key}Alpha", 100) / 100f).then(shadow)
             .drawBehind {
                 frame
@@ -84,7 +92,13 @@ internal fun MainActivity.StickerList() {
         if (bool(key)) {
             val open = expanded[key] == true
             Item(onClick = { expanded[key] = !open }) {
-                Header(Icons.Rounded.Favorite, "Sticker ${i + 1}", "Image, look, and position") {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    StickerThumb(i)
+                    Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+                        Text("Sticker ${i + 1}", fontWeight = FontWeight.SemiBold)
+                        Text("Image, look, and position", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     Icon(if (open) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, if (open) "Collapse" else "Expand")
                 }
             }
@@ -108,6 +122,26 @@ internal fun MainActivity.StickerList() {
             put("sticker$free", true)
         }
     }
+}
+
+// The slot's own picture, so it is clear which sticker is which
+@Composable
+private fun MainActivity.StickerThumb(index: Int) {
+    val drawable = remember(images) { decodeSticker(File(filesDir, "sticker_$index")) }
+    Box(
+        Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(4.dp)
+            .drawBehind {
+                val d = drawable ?: return@drawBehind
+                val k = minOf(size.width / d.intrinsicWidth, size.height / d.intrinsicHeight)
+                val w = (d.intrinsicWidth * k).toInt()
+                val h = (d.intrinsicHeight * k).toInt()
+                val x = (size.width.toInt() - w) / 2
+                val y = (size.height.toInt() - h) / 2
+                d.setBounds(x, y, x + w, y + h)
+                drawIntoCanvas { d.draw(it.nativeCanvas) }
+            },
+    )
 }
 
 private fun MainActivity.removeSticker(index: Int) {
