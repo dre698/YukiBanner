@@ -20,7 +20,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -48,7 +48,7 @@ internal fun MainActivity.Screen() {
                     style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 AnimatedVisibility(history.isNotEmpty(), enter = expandHorizontally() + fadeIn(), exit = shrinkHorizontally() + fadeOut()) {
                     FilledTonalIconButton(::undo, Modifier.padding(end = 8.dp).size(48.dp)) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Undo move")
+                        Icon(Icons.AutoMirrored.Rounded.Undo, "Undo move")
                     }
                 }
                 FilledTonalIconButton(::restartSettings, Modifier.size(48.dp)) {
