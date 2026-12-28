@@ -324,7 +324,7 @@ class MainActivity : ComponentActivity() {
     private fun VersionTab() {
         Section("Version") {
             Toggle("hideVersion", "Hide version", "Remove the version number", Icons.Rounded.Close)
-            Item { Input("version", "Version text (empty = original)") }
+            Reveal(!bool("hideVersion")) { Item { Input("version", "Version text (empty = original)") } }
             val follow = str("textColor") == "auto"
             SwitchItem(Icons.Rounded.Favorite, "Match banner color", "Take the text color from the image", follow) {
                 put("textColor", if (follow) "" else "auto")
@@ -333,13 +333,15 @@ class MainActivity : ComponentActivity() {
         }
         Section("Other text") {
             Toggle("hideBase", "Hide base line", "Remove \"Based on Android\"", Icons.Rounded.Close)
-            Item {
-                Input("baseText", "Base line (empty = original)")
-                Input("tipsText", "Update hint (empty = original)")
+            Reveal(!bool("hideBase") || !bool("hideTips")) {
+                Item {
+                    Reveal(!bool("hideBase")) { Input("baseText", "Base line (empty = original)") }
+                    Reveal(!bool("hideTips")) { Input("tipsText", "Update hint (empty = original)") }
+                }
             }
             Toggle("shadow", "Text shadow", "Keeps text readable on bright images", Icons.Rounded.Edit)
         }
-        Section("Position") { Position("version") }
+        Reveal(!bool("hideVersion")) { Section("Position") { Position("version") } }
     }
 
     @Composable
