@@ -208,9 +208,7 @@ internal fun MainActivity.VersionTab() {
             TextStyleOptions("tipsColor", "tips")
         }
     }
-    Reveal(!bool("hideVersion") || !bool("hideBase") || !bool("hideTips")) {
-        Section("All text") { Toggle("shadow", "Text shadow", "Keeps text readable on bright images", Icons.Rounded.Edit) }
-    }
+    Section("Shadow") { Toggle("shadow", "Shadow", "Logo, texts and button stay readable on bright images", Icons.Rounded.Edit) }
 }
 
 @Composable

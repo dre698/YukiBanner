@@ -1,5 +1,10 @@
 package com.dre698.yuki.banner
 
+import android.graphics.Shader
+import android.graphics.RenderEffect
+import android.graphics.PorterDuffColorFilter
+import android.graphics.PorterDuff
+import android.graphics.BlendMode
 import android.graphics.Typeface
 import android.graphics.Paint
 import android.graphics.Canvas
@@ -59,4 +64,14 @@ fun textBitmap(text: String, color: Int, face: Typeface?) = Paint(Paint.ANTI_ALI
     Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
         Canvas(it).drawText(text, 0f, -paint.fontMetrics.ascent, paint)
     }
+}
+
+// Drop shadow for views without setShadowLayer (logo, dot), same look as the text shadow
+fun shadowEffect(density: Float): RenderEffect {
+    val radius = 4 * density
+    val shadow = RenderEffect.createColorFilterEffect(
+        PorterDuffColorFilter(0xB0000000.toInt(), PorterDuff.Mode.SRC_IN),
+        RenderEffect.createBlurEffect(radius, radius, RenderEffect.createOffsetEffect(0f, density), Shader.TileMode.DECAL),
+    )
+    return RenderEffect.createBlendModeEffect(shadow, RenderEffect.createOffsetEffect(0f, 0f), BlendMode.SRC_OVER)
 }

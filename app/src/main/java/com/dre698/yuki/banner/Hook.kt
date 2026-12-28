@@ -274,10 +274,6 @@ class Hook : IXposedHookLoadPackage {
             scaleY = scaleX
         }
 
-        if (cfg.getBoolean("shadow")) listOf("os_number", "os_base", "tv_new_version_tips").forEach {
-            root.byName<TextView>(it)?.setShadowLayer(4 * density, 0f, density, 0xB0000000.toInt())
-        }
-
         // Looked up once, because the listener below runs on every frame while a video plays
         val number = root.byName<TextView>("os_number")
         val base = root.byName<TextView>("os_base")
@@ -321,6 +317,17 @@ class Hook : IXposedHookLoadPackage {
         val extra = addExtra(card, cfg, resolve(cfg.getString("extraColor")), face)
         extra?.typeface = Typeface.create(face ?: Typeface.DEFAULT, fontStyle(cfg, "extra", true))
         extra?.alpha = cfg.getInt("extraAlpha", 100) / 100f
+        if (cfg.getBoolean("shadow")) {
+            listOf("os_number", "os_base", "tv_new_version_tips", "bt_new_version_button").forEach {
+                (root.byName<View>(it) as? TextView)?.textShadow(density)
+            }
+            extra?.textShadow(density)
+            listOfNotNull(logo, root.byName<View>("iv_update_dot")).forEach {
+                it.setRenderEffect(shadowEffect(density))
+                // lets the shadow spill past the view edges
+                (it.parent as? ViewGroup)?.clipChildren = false
+            }
+        }
         // Built once, so bold is not stacked on an already styled face on every frame
         val faces = listOf(number to "version", base to "base", tips to "tips").associate { (view, key) ->
             val style = fontStyle(cfg, key)
@@ -485,6 +492,8 @@ class Hook : IXposedHookLoadPackage {
         view.translationY = y
         return true
     }
+
+    private fun TextView.textShadow(density: Float) = setShadowLayer(4 * density, 0f, density, 0xB0000000.toInt())
 
     private fun fontStyle(cfg: Bundle, key: String, boldByDefault: Boolean = false) =
         (if (cfg.getBoolean("${key}Bold", boldByDefault)) Typeface.BOLD else 0) or
