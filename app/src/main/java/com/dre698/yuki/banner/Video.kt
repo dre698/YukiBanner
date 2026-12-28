@@ -7,11 +7,13 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
-import android.graphics.SurfaceTexture
 import android.media.MediaMetadataRetriever
-import android.media.MediaPlayer
-import android.view.Surface
+import android.net.Uri
 import android.view.TextureView
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
 import java.io.File
 import java.io.FileInputStream
 import kotlin.math.abs
@@ -31,11 +33,9 @@ fun videoInfo(file: File): VideoInfo? = runCatching {
     }
 }.getOrNull()
 
-// Muted loop. The surface owns the player, so detaching the view releases it
-class BannerVideo(context: Context, private val info: VideoInfo) : TextureView(context), TextureView.SurfaceTextureListener {
-    private var player: MediaPlayer? = null
-    private var surface: Surface? = null
-    private var ready = false
+// Muted loop. The player lives only while the view is attached
+class BannerVideo(context: Context, private val info: VideoInfo) : TextureView(context) {
+    private var player: ExoPlayer? = null
     private var shown = true
     private var zoom = 1f
     private var cropX = .5f
@@ -43,7 +43,6 @@ class BannerVideo(context: Context, private val info: VideoInfo) : TextureView(c
 
     init {
         isOpaque = false
-        surfaceTextureListener = this
     }
 
     fun style(zoom: Float, cropX: Float, cropY: Float, opacity: Int, light: Int) {
@@ -69,40 +68,36 @@ class BannerVideo(context: Context, private val info: VideoInfo) : TextureView(c
         invalidate()
     }
 
-    override fun onSurfaceTextureAvailable(texture: SurfaceTexture, w: Int, h: Int) {
-        crop()
-        val target = Surface(texture).also { surface = it }
-        player = runCatching {
-            MediaPlayer().apply {
-                FileInputStream(info.file).use { setDataSource(it.fd) }
-                setSurface(target)
-                setVolume(0f, 0f)
-                isLooping = true
-                setOnPreparedListener {
-                    ready = true
-                    if (shown) it.start()
-                }
-                prepareAsync()
-            }
-        }.getOrNull()
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        player = ExoPlayer.Builder(context).build().also {
+            it.volume = 0f
+            it.repeatMode = Player.REPEAT_MODE_ONE
+            // muted, so the audio track is not decoded at all
+            it.trackSelectionParameters = it.trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
+                .build()
+            it.setMediaItem(MediaItem.fromUri(Uri.fromFile(info.file)))
+            it.setVideoTextureView(this)
+            it.playWhenReady = shown
+            it.prepare()
+        }
     }
 
-    override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, w: Int, h: Int) = crop()
-
-    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {}
-
-    override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
-        ready = false
+    override fun onDetachedFromWindow() {
         player?.release()
         player = null
-        surface?.release()
-        surface = null
-        return true
+        super.onDetachedFromWindow()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        crop()
     }
 
     override fun onVisibilityAggregated(isVisible: Boolean) {
         super.onVisibilityAggregated(isVisible)
         shown = isVisible
-        if (ready) player?.let { if (isVisible) it.start() else it.pause() }
+        player?.playWhenReady = isVisible
     }
 }
