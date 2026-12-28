@@ -24,14 +24,25 @@ class Hook : IXposedHookLoadPackage {
                 override fun afterHookedMethod(p: MethodHookParam) {
                     val view = p.result as? View ?: return
                     val name = runCatching { view.resources.getResourceEntryName(p.args[0] as Int) }.getOrNull()
-                    if (name != "tran_os_version_layout") return
+                    if (name != "tran_os_version_layout" && name?.startsWith("tran_os_version_layout_") != true) return
                     runCatching { apply(view) }.onFailure { XposedBridge.log(it) }
                 }
             })
     }
 
-    private fun <T : View> View.byName(name: String): T? =
-        findViewById(resources.getIdentifier(name, "id", "com.android.settings"))
+    // XOS 16 and 17 renamed some views of the XOS 15 card
+    private val aliases = mapOf(
+        "os_version_bg" to "tran_myphone_version_bg",
+        "os_version_logo" to "tran_myphone_version_logo",
+        "os_version_card" to "tran_myphone_version_card",
+        "os_number" to "tran_myphone_number",
+        "tv_new_version_tips" to "update_os_number",
+    )
+
+    private fun <T : View> View.byName(name: String): T? = listOfNotNull(name, aliases[name]).firstNotNullOfOrNull {
+        val id = resources.getIdentifier(it, "id", "com.android.settings")
+        if (id == 0) null else findViewById<T>(id)
+    }
 
     private val uri = "content://com.dre698.yuki.banner.config"
 
@@ -188,6 +199,19 @@ class Hook : IXposedHookLoadPackage {
             3 -> logo?.visibility = View.GONE
         }
 
+        // XOS 16/17 size the logo view by its content, so a big picture would blow up the card
+        if (cfg.getInt("logoMode", 0) in 1..2) logo?.let {
+            if (it.layoutParams.width == ViewGroup.LayoutParams.WRAP_CONTENT) {
+                val dp = c.resources.displayMetrics.density
+                it.layoutParams = it.layoutParams.apply { height = (48 * dp).toInt() }
+                it.adjustViewBounds = true
+                it.maxWidth = (240 * dp).toInt()
+                it.scaleType = ImageView.ScaleType.FIT_CENTER
+            }
+        }
+        // Newer Settings may assign its own background after inflate
+        val ownBg = if (picture != null) bg.drawable else null
+
         val version = cfg.getString("version").orEmpty()
         val textColor = resolve(cfg.getString("textColor"))
         val heightMode = cfg.getInt("heightMode", 0)
@@ -250,7 +274,7 @@ class Hook : IXposedHookLoadPackage {
             logo?.let {
                 if (ownLogo != null && it.drawable !== ownLogo) {
                     it.setImageDrawable(ownLogo)
-                    it.scaleType = ImageView.ScaleType.FIT_START
+                    if (!it.adjustViewBounds) it.scaleType = ImageView.ScaleType.FIT_START
                     changed = true
                 }
                 if (logoMode == 3 && it.visibility != View.GONE) { it.visibility = View.GONE; changed = true }
@@ -258,6 +282,7 @@ class Hook : IXposedHookLoadPackage {
             hidden.forEach {
                 if (it.visibility != View.GONE) { it.visibility = View.GONE; changed = true }
             }
+            if (ownBg != null && bg.drawable !== ownBg) { bg.setImageDrawable(ownBg); changed = true }
             val d = bg.drawable
             val target = when {
                 heightMode == 2 -> (cfg.getInt("height", 178) * density).toInt()
@@ -310,10 +335,16 @@ class Hook : IXposedHookLoadPackage {
         val density = view.resources.displayMetrics.density
         val w = width * view.scaleX
         val h = height * view.scaleY
+        // A centered TextView draws its text inside a wider box
+        val inner = if (view is TextView && view.gravity and Gravity.HORIZONTAL_GRAVITY_MASK == Gravity.CENTER_HORIZONTAL)
+            (view.width - width) / 2f * view.scaleX else 0f
+        val centered = Math.abs(left + view.width / 2f - card.width / 2f) < 2 * density
+        val margin = minOf(left.toFloat(), 20 * density)
         val x = when (cfg.getInt("${key}AnchorX", 0)) {
-            1 -> (card.width - w) / 2f - left
-            2 -> card.width - w - left * 2
-            else -> 0f
+            1 -> (card.width - w) / 2f - left - inner
+            2 -> card.width - w - margin - left - inner
+            // scaling pivots on the left edge, so keep centered views centered
+            else -> if (centered) view.width * (1 - view.scaleX) / 2f else 0f
         } + cfg.getInt("${key}X", 0) * density
         val y = when (cfg.getInt("${key}AnchorY", 0)) {
             1 -> (card.height - h) / 2f - top

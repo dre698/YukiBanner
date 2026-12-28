@@ -331,7 +331,7 @@ class MainActivity : ComponentActivity() {
         Section("Debug") { Debug() }
     }
 
-    private fun Modifier.anchored(key: String, left: Int, top: Int, scale: Float): Modifier {
+    private fun Modifier.anchored(key: String, left: Int?, top: Int, scale: Float): Modifier {
         val ax = int("${key}AnchorX")
         val ay = int("${key}AnchorY")
         val offsetX = int("${key}X")
@@ -341,10 +341,12 @@ class MainActivity : ComponentActivity() {
             val width = constraints.maxWidth
             val height = constraints.maxHeight
             layout(width, height) {
+                val center = (width - item.width * scale) / 2f
+                val base = left?.dp?.toPx() ?: center
                 val x = when (ax) {
-                    1 -> (width - item.width * scale) / 2f
-                    2 -> width - item.width * scale - left.dp.toPx()
-                    else -> left.dp.toPx()
+                    1 -> center
+                    2 -> width - item.width * scale - minOf(base, 20.dp.toPx())
+                    else -> base
                 } + offsetX.dp.toPx()
                 val y = when (ay) {
                     1 -> (height - item.height * scale) / 2f
@@ -358,6 +360,20 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    // 15 = XOS 15 card, 17 = renamed ids, 16 = anything newer than 15 otherwise
+    private val variant by lazy {
+        runCatching {
+            val res = createPackageContext("com.android.settings", 0).resources
+            fun has(name: String, type: String) = res.getIdentifier(name, type, "com.android.settings") != 0
+            when {
+                has("tran_bg_os_version", "drawable") -> 15
+                has("tran_myphone_version_bg", "id") -> 17
+                has("tran_myphone_background", "drawable") -> 16
+                else -> 15
+            }
+        }.getOrDefault(15)
     }
 
     private fun load(name: String, custom: Boolean, fallback: String): Bitmap? = runCatching {
@@ -374,7 +390,9 @@ class MainActivity : ComponentActivity() {
             }
         } else {
             val res = createPackageContext("com.android.settings", 0).resources
-            val d = res.getDrawable(res.getIdentifier(fallback, "drawable", "com.android.settings"), null)
+            val other = if (fallback == "tran_logo_os") "tran_myphone_logo" else "tran_myphone_background"
+            val id = listOf(fallback, other).map { res.getIdentifier(it, "drawable", "com.android.settings") }.first { it != 0 }
+            val d = res.getDrawable(id, null)
             Bitmap.createBitmap(d.intrinsicWidth, d.intrinsicHeight, Bitmap.Config.ARGB_8888).also {
                 d.setBounds(0, 0, it.width, it.height)
                 d.draw(Canvas(it))
@@ -456,13 +474,15 @@ class MainActivity : ComponentActivity() {
         val bg = remember(name, customBg, images) { load(name, customBg, "tran_bg_os_version") }
         val logo = remember(mode, images) { load("logo", mode == 2, "tran_logo_os") }
         val height = when (int("heightMode")) {
-            0 -> bg?.let { 316f * it.height / it.width } ?: 178f
+            0 -> bg?.let { (if (variant == 15) 316f else 328f) * it.height / it.width } ?: 178f
             2 -> int("height", 178).toFloat()
-            else -> 129f
+            else -> if (variant == 15) 129f else 216f
         }
+        val old = variant == 15
+        val cardWidth = if (old) 316 else 328
         BoxWithConstraints(Modifier.fillMaxWidth(), Alignment.Center) {
             // cap the height so the controls stay visible
-            val scale = minOf(maxWidth / 316.dp, 220f / height)
+            val scale = minOf(maxWidth / cardWidth.dp, 220f / height)
             val density = LocalDensity.current.density
             // Same text metrics as the TextViews in Settings: no extra line height or letter spacing
             CompositionLocalProvider(
@@ -470,7 +490,7 @@ class MainActivity : ComponentActivity() {
                 LocalTextStyle provides TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = true)),
             ) {
                 Box(
-                    Modifier.size(316.dp, height.dp).smoothCorners(14.dp)
+                    Modifier.size(cardWidth.dp, height.dp).smoothCorners(14.dp)
                         .background(Color(0xFF17C964)),
                 ) {
                     val light = int("light")
@@ -506,7 +526,10 @@ class MainActivity : ComponentActivity() {
                     }
                     val logoScale = int("logoScale", 100) / 100f
                     val tint = if (str("logoColor") == "auto") auto else color("logoColor")
-                    val logoAt = Modifier.fillMaxSize().anchored("logo", 10, 18, logoScale)
+                    val logoAt = Modifier.fillMaxSize().anchored(
+                        "logo", if (old) 10 else null,
+                        when (variant) { 15 -> 18; 16 -> 65; else -> height.toInt() - 155 }, logoScale,
+                    )
                     if (mode == 1) {
                         Text(str("logoText"), logoAt.draggable("logo", logoScale), color = tint ?: Color.White,
                             fontSize = 36.sp, fontWeight = FontWeight.Bold, fontFamily = family ?: FontFamily.Default, maxLines = 1, softWrap = false)
@@ -522,19 +545,20 @@ class MainActivity : ComponentActivity() {
                     val textAuto = remember(bg) { bg?.let { Color(bannerColor(it)) } }
                     val textColor = (if (str("textColor") == "auto") textAuto else color("textColor")) ?: Color.White
                     if (!bool("hideVersion")) {
-                        Text(str("version").ifEmpty { "15.1.2" },
-                            Modifier.fillMaxSize().anchored("version", 20, 79, 1f).draggable("version", 1f),
+                        Text(str("version").ifEmpty { if (old) "15.1.2" else "$variant.0.0" },
+                            Modifier.fillMaxSize().anchored("version", if (old) 20 else null, if (old) 79 else height.toInt() - 94, 1f).draggable("version", 1f),
                             style = LocalTextStyle.current.merge(shadow),
                             color = textColor, fontSize = (12 * int("versionScale", 100) / 100f).sp, fontFamily = family ?: FontFamily.Default)
                     }
                     val line = if (bool("hideTips")) str("baseText").ifEmpty { "Based on Android" }
                     else "● " + str("tipsText").ifEmpty { "New version found" }
-                    if (!bool("hideTips") || !bool("hideBase")) Text(line, Modifier.offset(22.dp, 95.dp), color = textColor.copy(alpha = .7f), fontSize = 12.sp,
+                    if (old && (!bool("hideTips") || !bool("hideBase"))) Text(line, Modifier.offset(22.dp, 95.dp), color = textColor.copy(alpha = .7f), fontSize = 12.sp,
                         fontFamily = family ?: FontFamily.Default, style = LocalTextStyle.current.merge(shadow), maxLines = 1)
                     if (!bool("hideButton")) {
                         Text(
                             "Update",
-                            Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 20.dp)
+                            Modifier.align(if (old) Alignment.BottomEnd else Alignment.BottomCenter)
+                                .padding(end = if (old) 24.dp else 0.dp, bottom = if (old) 20.dp else 32.dp)
                                 .background(Color.White.copy(alpha = .35f), CircleShape)
                                 .padding(horizontal = 16.dp, vertical = 7.dp),
                             color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Default,
@@ -598,8 +622,8 @@ class MainActivity : ComponentActivity() {
         Item {
             Range("${prefix}Scale", "Size (%)", 100, 50f..200f)
             Text("Anchor", fontWeight = FontWeight.SemiBold)
-            Segments(listOf("Left", "Center", "Right"), int("${prefix}AnchorX")) { put("${prefix}AnchorX", it) }
-            Segments(listOf("Top", "Middle", "Bottom"), int("${prefix}AnchorY")) { put("${prefix}AnchorY", it) }
+            Segments(listOf("Stock", "Center", "Right"), int("${prefix}AnchorX")) { put("${prefix}AnchorX", it) }
+            Segments(listOf("Stock", "Middle", "Bottom"), int("${prefix}AnchorY")) { put("${prefix}AnchorY", it) }
             Range("${prefix}X", "Horizontal offset", 0, -250f..250f)
             Range("${prefix}Y", "Vertical offset", 0, -250f..250f)
             FilledTonalButton({ put("${prefix}X", 0); put("${prefix}Y", 0); put("${prefix}Scale", 100); put("${prefix}AnchorX", 0); put("${prefix}AnchorY", 0) }) {
