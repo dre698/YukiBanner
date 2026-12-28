@@ -32,13 +32,13 @@ class Hook : IXposedHookLoadPackage {
 
     private val uri = "content://com.dre698.yuki.banner.config"
 
-    // Salinan disimpan di data Settings, dipakai kalau provider aplikasi tidak bisa diakses
+    // Copy kept in Settings data, used when the app provider is unreachable
     private fun store(c: Context) = c.createDeviceProtectedStorageContext()
 
     private fun config(c: Context): Bundle? {
         val cache = store(c).getSharedPreferences("yukibanner", 0)
         val live = runCatching { c.contentResolver.call(Uri.parse(uri), "get", null, null) }
-            .onFailure { XposedBridge.log("YukiBanner: provider gagal: $it") }
+            .onFailure { XposedBridge.log("YukiBanner: provider failed: $it") }
             .getOrNull()
         if (live != null) {
             val edit = cache.edit().clear()
@@ -52,7 +52,7 @@ class Hook : IXposedHookLoadPackage {
             edit.apply()
             return live
         }
-        XposedBridge.log("YukiBanner: pakai cache (${cache.all.size} item)")
+        XposedBridge.log("YukiBanner: using cache (${cache.all.size} items)")
         if (cache.all.isEmpty()) return null
         return Bundle().apply {
             cache.all.forEach { (k, v) ->
@@ -73,7 +73,7 @@ class Hook : IXposedHookLoadPackage {
                 tmp.outputStream().use { input.copyTo(it) }
                 tmp.renameTo(file)
             }
-        }.onFailure { XposedBridge.log("YukiBanner: gambar $name dari cache: $it") }
+        }.onFailure { XposedBridge.log("YukiBanner: image $name from cache: $it") }
         return BitmapFactory.decodeFile(file.path)
     }
 
@@ -90,7 +90,7 @@ class Hook : IXposedHookLoadPackage {
 
     private fun apply(root: View) {
         val c = root.context
-        XposedBridge.log("YukiBanner: banner ditemukan")
+        XposedBridge.log("YukiBanner: banner found")
         val cfg = config(c) ?: return
         val bg = root.byName<ImageView>("os_version_bg") ?: return
         val logo = root.byName<ImageView>("os_version_logo")
@@ -138,7 +138,7 @@ class Hook : IXposedHookLoadPackage {
             translationY = cfg.getInt("logoY", 0) * density
         }
 
-        // Settings mengisi teks setelah inflate, jadi nilai dipaksa ulang sebelum draw
+        // Settings sets text after inflate, so values are re-applied before draw
         val enforce = ViewTreeObserver.OnPreDrawListener {
             var changed = false
             root.byName<TextView>("os_number")?.let {

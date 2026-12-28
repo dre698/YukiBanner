@@ -89,7 +89,7 @@ class MainActivity : ComponentActivity() {
             Column(Modifier.padding(pad).padding(horizontal = 16.dp)) {
                 Preview()
                 Spacer(Modifier.height(12.dp))
-                Segments(listOf("Banner", "Logo", "Versi", "Lainnya"), tab) { tab = it }
+                Segments(listOf("Banner", "Logo", "Version", "More"), tab) { tab = it }
                 Spacer(Modifier.height(12.dp))
                 key(tab) {
                     Column(
@@ -102,8 +102,8 @@ class MainActivity : ComponentActivity() {
                             1 -> LogoTab()
                             2 -> VersionTab()
                             else -> {
-                                Toggle("hideButton", "Sembunyikan tombol Update")
-                                Toggle("hideTips", "Sembunyikan \"New version found\"")
+                                Toggle("hideButton", "Hide Update button")
+                                Toggle("hideTips", "Hide \"New version found\"")
                                 Debug()
                             }
                         }
@@ -116,15 +116,15 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun BannerTab() {
-        Picker("bg", "Pilih gambar", "Dari galeri") { put("customBg", true) }
-        if (bool("customBg")) Item(onClick = { put("customBg", false); images++ }) { Text("Pakai gambar bawaan") }
+        Picker("bg", "Choose image", "From gallery") { put("customBg", true) }
+        if (bool("customBg")) Item(onClick = { put("customBg", false); images++ }) { Text("Use default image") }
         Item {
-            Text("Tinggi banner")
-            Segments(listOf("Auto", "Bawaan", "Manual"), int("heightMode")) { put("heightMode", it) }
-            if (int("heightMode") == 2) Range("height", "Tinggi", 178, 100f..320f)
+            Text("Banner height")
+            Segments(listOf("Auto", "Default", "Manual"), int("heightMode")) { put("heightMode", it) }
+            if (int("heightMode") == 2) Range("height", "Height", 178, 100f..320f)
         }
         Item {
-            Range("light", "Gelap / terang", 0, -100f..100f)
+            Range("light", "Darken / lighten", 0, -100f..100f)
             Range("opacity", "Opacity", 100, 0f..100f)
         }
     }
@@ -132,28 +132,28 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun LogoTab() {
         val mode = int("logoMode")
-        Item { Segments(listOf("XOS", "Teks", "PNG", "Off"), mode) { put("logoMode", it) } }
-        if (mode == 1) Item { Input("logoText", "Teks logo") }
-        if (mode == 2) Picker("logo", "Pilih PNG", "Disarankan rasio 8:3") {}
+        Item { Segments(listOf("XOS", "Text", "PNG", "Off"), mode) { put("logoMode", it) } }
+        if (mode == 1) Item { Input("logoText", "Logo text") }
+        if (mode == 2) Picker("logo", "Choose PNG", "Recommended ratio 8:3") {}
         if (mode < 2) {
             val follow = str("logoColor") == "auto"
             val toggle = { put("logoColor", if (follow) "" else "auto") }
             Item(onClick = toggle) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Warna ikut banner", Modifier.weight(1f))
+                    Text("Match banner color", Modifier.weight(1f))
                     Switch(follow, { toggle() })
                 }
             }
-            if (!follow) Item { ColorField("logoColor", "Warna logo") }
+            if (!follow) Item { ColorField("logoColor", "Logo color") }
         }
         if (mode != 3) Position("logo")
     }
 
     @Composable
     private fun VersionTab() {
-        Toggle("hideVersion", "Sembunyikan versi")
-        Item { Input("version", "Teks versi (kosong = asli)") }
-        Item { ColorField("textColor", "Warna teks") }
+        Toggle("hideVersion", "Hide version")
+        Item { Input("version", "Version text (empty = original)") }
+        Item { ColorField("textColor", "Text color") }
         Position("version")
     }
 
@@ -174,7 +174,7 @@ class MainActivity : ComponentActivity() {
         runCatching { Color(android.graphics.Color.parseColor("#" + it.removePrefix("#"))) }.getOrNull()
     }
 
-    // Digambar pada koordinat asli kartu (lebar 316dp) lalu diskalakan
+    // Drawn in the card's own coordinates (316dp wide), then scaled
     @Composable
     private fun Preview() {
         val customBg = bool("customBg")
@@ -187,7 +187,7 @@ class MainActivity : ComponentActivity() {
             else -> 129f
         }
         BoxWithConstraints(Modifier.fillMaxWidth(), Alignment.Center) {
-            // tinggi dibatasi supaya kontrol tetap kelihatan
+            // cap the height so the controls stay visible
             val scale = minOf(maxWidth / 316.dp, 220f / height)
             val density = LocalDensity.current.density
             CompositionLocalProvider(LocalDensity provides Density(density * scale, 1f)) {
@@ -294,9 +294,9 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Position(prefix: String) {
         Item {
-            Range("${prefix}X", "Geser horizontal", 0, -50f..250f)
-            Range("${prefix}Y", "Geser vertikal", 0, -100f..250f)
-            OutlinedButton({ put("${prefix}X", 0); put("${prefix}Y", 0) }) { Text("Reset posisi") }
+            Range("${prefix}X", "Horizontal offset", 0, -50f..250f)
+            Range("${prefix}Y", "Vertical offset", 0, -100f..250f)
+            OutlinedButton({ put("${prefix}X", 0); put("${prefix}Y", 0) }) { Text("Reset position") }
         }
     }
 
@@ -362,12 +362,12 @@ class MainActivity : ComponentActivity() {
     private fun Debug() {
         val info = remember {
             val file = File(dataDir, "shared_prefs/cfg.xml")
-            val read = runCatching { "${file.readText().length} karakter" }.getOrElse { it.toString() }
+            val read = runCatching { "${file.readText().length} chars" }.getOrElse { it.toString() }
             listOf(
                 "uid=${android.os.Process.myUid()} pid=${android.os.Process.myPid()}",
                 "dir=$dataDir",
-                "cfg ada=${file.exists()} ukuran=${file.length()}",
-                "baca=$read",
+                "cfg exists=${file.exists()} size=${file.length()}",
+                "read=$read",
                 "keys=${prefs.all.keys.sorted()}",
                 "bg=${File(filesDir, "bg").length()}",
             ).joinToString("\n")
@@ -379,6 +379,6 @@ class MainActivity : ComponentActivity() {
         val ok = runCatching {
             Runtime.getRuntime().exec(arrayOf("su", "-c", "am force-stop com.android.settings")).waitFor() == 0
         }.getOrDefault(false)
-        Toast.makeText(this, if (ok) "Settings direstart" else "Gagal, cek izin root", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, if (ok) "Settings restarted" else "Failed, check root access", Toast.LENGTH_SHORT).show()
     }
 }

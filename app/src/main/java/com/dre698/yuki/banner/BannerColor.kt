@@ -3,7 +3,7 @@ package com.dre698.yuki.banner
 import android.graphics.Bitmap
 import android.graphics.Color
 
-// Warna dominan yang paling berwarna, dibuat terang supaya logo tetap terbaca
+// Most dominant colorful hue, brightened so the logo stays readable
 fun bannerColor(source: Bitmap): Int {
     val small = Bitmap.createScaledBitmap(source, 48, 48, true)
     val weight = FloatArray(24)
