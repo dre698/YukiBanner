@@ -57,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
 import com.materialkolor.rememberDynamicColorScheme
@@ -205,13 +206,13 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun BannerTab() {
         Section("Image") {
-            Picker("bg", "Choose image", "Photo, GIF, or animated WebP") { put("customBg", true) }
+            Picker("bg", "Choose image", "Photo, GIF, WebP, or video", "*/*", { decodeBanner(it) != null || videoInfo(it) != null }) { put("customBg", true) }
             if (bool("customBg")) Item(onClick = { put("customBg", false); images++ }) {
                 Header(Icons.Rounded.Delete, "Use default image", "Remove your picture")
             }
         }
         Section("Dark mode image") {
-            Picker("bg_night", "Choose dark image", "Used when the system is dark") { put("customNight", true) }
+            Picker("bg_night", "Choose dark image", "Used when the system is dark", "*/*", { decodeBanner(it) != null || videoInfo(it) != null }) { put("customNight", true) }
             if (bool("customNight")) Item(onClick = { put("customNight", false); images++ }) {
                 Header(Icons.Rounded.Delete, "Remove dark image", "Use the main image in both modes")
             }
@@ -335,7 +336,7 @@ class MainActivity : ComponentActivity() {
 
     private fun load(name: String, custom: Boolean, fallback: String): Bitmap? = runCatching {
         if (custom) {
-            BitmapFactory.decodeFile(File(filesDir, name).path)
+            File(filesDir, name).let { BitmapFactory.decodeFile(it.path) ?: videoInfo(it)?.frame }
         } else {
             val res = createPackageContext("com.android.settings", 0).resources
             val d = res.getDrawable(res.getIdentifier(fallback, "drawable", "com.android.settings"), null)
@@ -430,6 +431,23 @@ class MainActivity : ComponentActivity() {
                         if (customBg) decodeBanner(File(filesDir, name)) else bg?.let { BitmapDrawable(resources, it) }
                     }
                     picture?.let { BannerImage(it) }
+                    val video = remember(name, customBg, images) {
+                        if (customBg && picture == null) videoInfo(File(filesDir, name)) else null
+                    }
+                    video?.let { info ->
+                        key(info) {
+                            AndroidView(
+                                factory = { BannerVideo(it, info) },
+                                modifier = Modifier.fillMaxSize(),
+                                update = {
+                                    it.style(
+                                        int("cropZoom", 100) / 100f, int("cropX", 50) / 100f, int("cropY", 50) / 100f,
+                                        int("opacity", 100), int("light"),
+                                    )
+                                },
+                            )
+                        }
+                    }
                     Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
                         listOf(Color.Black.copy(alpha = int("scrim") / 100f), Color.Transparent))))
                     val shadow = if (bool("shadow")) TextStyle(shadow = Shadow(Color(0xB0000000), Offset(0f, LocalDensity.current.density), 4 * LocalDensity.current.density))

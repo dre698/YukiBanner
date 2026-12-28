@@ -107,10 +107,14 @@ class Hook : IXposedHookLoadPackage {
             cfg.getBoolean("customBg") -> "bg"
             else -> null
         }
-        bgName?.let { decodeBanner(fetch(c, it)) }?.let {
+        val file = bgName?.let { fetch(c, it) }
+        val picture = file?.let { decodeBanner(it) }
+        picture?.let {
             bg.setImageDrawable(it)
             (it as? AnimatedImageDrawable)?.start()
         }
+        // Anything that is not an image is tried as a video
+        val video = if (picture == null) file?.let { videoInfo(it) } else null
         val scrim = cfg.getInt("scrim", 0)
         if (scrim > 0) bg.foreground = GradientDrawable(
             GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.argb(scrim * 255 / 100, 0, 0, 0), Color.TRANSPARENT))
@@ -122,7 +126,23 @@ class Hook : IXposedHookLoadPackage {
             bg.setColorFilter(Color.argb(Math.abs(light) * 255 / 100, base, base, base), PorterDuff.Mode.SRC_ATOP)
         }
 
-        val auto = bg.drawable?.let { d ->
+        if (video != null) {
+            val parent = bg.parent as ViewGroup
+            val at = parent.indexOfChild(bg) + 1
+            val player = BannerVideo(c, video)
+            parent.addView(player, at, ViewGroup.LayoutParams(-1, -1))
+            // the scrim has to sit above the video, not under it
+            val shade = bg.foreground
+            bg.foreground = null
+            if (scrim > 0) parent.addView(View(c).apply { background = shade }, at + 1, ViewGroup.LayoutParams(-1, -1))
+            player.style(
+                cfg.getInt("cropZoom", 100) / 100f, cfg.getInt("cropX", 50) / 100f, cfg.getInt("cropY", 50) / 100f,
+                cfg.getInt("opacity", 100), light,
+            )
+            bg.imageAlpha = 0
+        }
+
+        val auto = video?.frame?.let { bannerColor(it) } ?: bg.drawable?.let { d ->
             val old = d.copyBounds()
             val small = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
             d.setBounds(0, 0, 96, 96)
@@ -221,6 +241,7 @@ class Hook : IXposedHookLoadPackage {
             val d = bg.drawable
             val target = when {
                 heightMode == 2 -> (cfg.getInt("height", 178) * density).toInt()
+                heightMode == 0 && video != null -> card.width * video.height / video.width
                 heightMode == 0 && d != null && d.intrinsicWidth > 0 -> card.width * d.intrinsicHeight / d.intrinsicWidth
                 else -> 0
             }
