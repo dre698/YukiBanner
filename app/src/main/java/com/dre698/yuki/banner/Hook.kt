@@ -3,6 +3,7 @@ package com.dre698.yuki.banner
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.*
+import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
@@ -106,7 +107,10 @@ class Hook : IXposedHookLoadPackage {
             cfg.getBoolean("customBg") -> "bg"
             else -> null
         }
-        bgName?.let { bitmap(c, it) }?.let { bg.setImageBitmap(it) }
+        bgName?.let { decodeBanner(fetch(c, it)) }?.let {
+            bg.setImageDrawable(it)
+            (it as? AnimatedImageDrawable)?.start()
+        }
         val scrim = cfg.getInt("scrim", 0)
         if (scrim > 0) bg.foreground = GradientDrawable(
             GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.argb(scrim * 255 / 100, 0, 0, 0), Color.TRANSPARENT))
@@ -246,7 +250,10 @@ class Hook : IXposedHookLoadPackage {
             !changed
         }
         root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(v: View) = v.viewTreeObserver.addOnPreDrawListener(enforce)
+            override fun onViewAttachedToWindow(v: View) {
+                (bg.drawable as? AnimatedImageDrawable)?.start()
+                v.viewTreeObserver.addOnPreDrawListener(enforce)
+            }
             override fun onViewDetachedFromWindow(v: View) = v.viewTreeObserver.removeOnPreDrawListener(enforce)
         })
     }

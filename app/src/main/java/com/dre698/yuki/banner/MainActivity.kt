@@ -6,6 +6,15 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.os.Bundle
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clipToBounds
+import android.os.Looper
+import android.os.Handler
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.AnimatedImageDrawable
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -196,7 +205,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun BannerTab() {
         Section("Image") {
-            Picker("bg", "Choose image", "From gallery") { put("customBg", true) }
+            Picker("bg", "Choose image", "Photo, GIF, or animated WebP") { put("customBg", true) }
             if (bool("customBg")) Item(onClick = { put("customBg", false); images++ }) {
                 Header(Icons.Rounded.Delete, "Use default image", "Remove your picture")
             }
@@ -336,6 +345,55 @@ class MainActivity : ComponentActivity() {
         }
     }.getOrNull()
 
+    // Same matrix math as the hook, and redraws whenever an animated image asks for it
+    @Composable
+    private fun BannerImage(picture: Drawable) {
+        var frame by remember(picture) { mutableIntStateOf(0) }
+        DisposableEffect(picture) {
+            val handler = Handler(Looper.getMainLooper())
+            val callback = object : Drawable.Callback {
+                override fun invalidateDrawable(who: Drawable) { frame++ }
+                override fun scheduleDrawable(who: Drawable, what: Runnable, time: Long) { handler.postAtTime(what, who, time) }
+                override fun unscheduleDrawable(who: Drawable, what: Runnable) { handler.removeCallbacks(what, who) }
+            }
+            picture.callback = callback
+            (picture as? AnimatedImageDrawable)?.start()
+            onDispose {
+                (picture as? AnimatedImageDrawable)?.stop()
+                if (picture.callback === callback) picture.callback = null
+            }
+        }
+        val light = int("light")
+        val alpha = int("opacity", 100) * 255 / 100
+        val zoom = int("cropZoom", 100) / 100f
+        val cropX = int("cropX", 50) / 100f
+        val cropY = int("cropY", 50) / 100f
+        Box(Modifier.fillMaxSize().clipToBounds().drawBehind {
+            frame
+            val w = picture.intrinsicWidth
+            val h = picture.intrinsicHeight
+            if (w <= 0 || h <= 0) return@drawBehind
+            val s = maxOf(size.width / w, size.height / h) * zoom
+            picture.setBounds(0, 0, w, h)
+            picture.alpha = alpha
+            if (light == 0) picture.clearColorFilter() else {
+                val base = if (light > 0) 255 else 0
+                picture.setColorFilter(
+                    android.graphics.Color.argb(kotlin.math.abs(light) * 255 / 100, base, base, base),
+                    android.graphics.PorterDuff.Mode.SRC_ATOP,
+                )
+            }
+            drawIntoCanvas {
+                val canvas = it.nativeCanvas
+                canvas.save()
+                canvas.translate((size.width - w * s) * cropX, (size.height - h * s) * cropY)
+                canvas.scale(s, s)
+                picture.draw(canvas)
+                canvas.restore()
+            }
+        })
+    }
+
     private fun color(key: String): Color? = str(key).takeIf { it.isNotBlank() }?.let {
         runCatching { Color(android.graphics.Color.parseColor("#" + it.removePrefix("#"))) }.getOrNull()
     }
@@ -367,23 +425,10 @@ class MainActivity : ComponentActivity() {
                         .background(Color(0xFF17C964)),
                 ) {
                     val light = int("light")
-                    bg?.let {
-                        Image(
-                            it.asImageBitmap(), null,
-                            Modifier.fillMaxSize().graphicsLayer {
-                                scaleX = int("cropZoom", 100) / 100f
-                                scaleY = scaleX
-                                transformOrigin = TransformOrigin(int("cropX", 50) / 100f, int("cropY", 50) / 100f)
-                            },
-                            contentScale = ContentScale.Crop,
-                            alignment = BiasAlignment(int("cropX", 50) / 50f - 1f, int("cropY", 50) / 50f - 1f),
-                            alpha = int("opacity", 100) / 100f,
-                            colorFilter = if (light == 0) null else ColorFilter.tint(
-                                (if (light > 0) Color.White else Color.Black).copy(alpha = kotlin.math.abs(light) / 100f),
-                                BlendMode.SrcAtop,
-                            ),
-                        )
+                    val picture = remember(name, customBg, images) {
+                        if (customBg) decodeBanner(File(filesDir, name)) else bg?.let { BitmapDrawable(resources, it) }
                     }
+                    picture?.let { BannerImage(it) }
                     Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
                         listOf(Color.Black.copy(alpha = int("scrim") / 100f), Color.Transparent))))
                     val shadow = if (bool("shadow")) TextStyle(shadow = Shadow(Color(0xB0000000), Offset(0f, LocalDensity.current.density), 4 * LocalDensity.current.density))

@@ -1,5 +1,9 @@
 package com.dre698.yuki.banner
 
+import android.graphics.ImageDecoder
+import android.graphics.drawable.Drawable
+import java.io.File
+
 import android.graphics.Bitmap
 import android.graphics.Color
 
@@ -27,3 +31,10 @@ fun bannerColor(source: Bitmap): Int {
         floatArrayOf(hue[best] / weight[best], (sat[best] / weight[best]).coerceIn(.35f, .7f), 1f),
     )
 }
+
+// Software allocation so the first frame can also be drawn on a plain Canvas for the color pick
+fun decodeBanner(file: File): Drawable? = runCatching {
+    ImageDecoder.decodeDrawable(ImageDecoder.createSource(file)) { decoder, _, _ ->
+        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+    }
+}.getOrNull()
