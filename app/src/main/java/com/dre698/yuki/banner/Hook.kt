@@ -204,7 +204,8 @@ class Hook : IXposedHookLoadPackage {
             }
             val image = bg.drawable
             if (image != null && bg.width > 0 && image.intrinsicWidth > 0) {
-                val s = maxOf(bg.width / image.intrinsicWidth.toFloat(), bg.height / image.intrinsicHeight.toFloat())
+                val s = maxOf(bg.width / image.intrinsicWidth.toFloat(), bg.height / image.intrinsicHeight.toFloat()) *
+                    cfg.getInt("cropZoom", 100) / 100f
                 val matrix = Matrix().apply {
                     setScale(s, s)
                     postTranslate(

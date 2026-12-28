@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
@@ -183,6 +184,7 @@ class MainActivity : ComponentActivity() {
                 if (int("heightMode") == 2) Range("height", "Height", 178, 100f..320f)
             }
             Item {
+                Range("cropZoom", "Zoom (%)", 100, 100f..300f)
                 Range("cropX", "Crop horizontal (%)", 50, 0f..100f)
                 Range("cropY", "Crop vertical (%)", 50, 0f..100f)
             }
@@ -327,7 +329,12 @@ class MainActivity : ComponentActivity() {
                     val light = int("light")
                     bg?.let {
                         Image(
-                            it.asImageBitmap(), null, Modifier.fillMaxSize(),
+                            it.asImageBitmap(), null,
+                            Modifier.fillMaxSize().graphicsLayer {
+                                scaleX = int("cropZoom", 100) / 100f
+                                scaleY = scaleX
+                                transformOrigin = TransformOrigin(int("cropX", 50) / 100f, int("cropY", 50) / 100f)
+                            },
                             contentScale = ContentScale.Crop,
                             alignment = BiasAlignment(int("cropX", 50) / 50f - 1f, int("cropY", 50) / 50f - 1f),
                             alpha = int("opacity", 100) / 100f,
