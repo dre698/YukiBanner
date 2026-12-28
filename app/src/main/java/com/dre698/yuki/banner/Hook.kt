@@ -68,19 +68,23 @@ class Hook : IXposedHookLoadPackage {
         }
     }
 
-    private fun fetch(c: Context, name: String): File {
+    // Copies only when the file in the app has changed since the last copy
+    private fun fetch(c: Context, name: String, cfg: Bundle): File {
         val file = File(store(c).filesDir, "yukibanner_$name")
+        val stamps = store(c).getSharedPreferences("yukibanner_stamps", 0)
+        val stamp = cfg.getString("stamp_$name")
+        if (stamp != null && file.exists() && stamps.getString(name, null) == stamp) return file
         runCatching {
             c.contentResolver.openInputStream(Uri.parse("$uri/$name"))?.use { input ->
                 val tmp = File(file.path + ".tmp")
                 tmp.outputStream().use { input.copyTo(it) }
-                tmp.renameTo(file)
+                if (tmp.renameTo(file)) stamps.edit().putString(name, stamp).apply()
             }
         }.onFailure { XposedBridge.log("YukiBanner: $name from cache: $it") }
         return file
     }
 
-    private fun bitmap(c: Context, name: String): Bitmap? = BitmapFactory.decodeFile(fetch(c, name).path)
+    private fun bitmap(c: Context, name: String, cfg: Bundle): Bitmap? = BitmapFactory.decodeFile(fetch(c, name, cfg).path)
 
     private fun textBitmap(text: String, color: Int, face: Typeface?) = Paint(Paint.ANTI_ALIAS_FLAG).let { paint ->
         paint.textSize = 120f
@@ -107,7 +111,7 @@ class Hook : IXposedHookLoadPackage {
             cfg.getBoolean("customBg") -> "bg"
             else -> null
         }
-        val file = bgName?.let { fetch(c, it) }
+        val file = bgName?.let { fetch(c, it, cfg) }
         val picture = file?.let { decodeBanner(it) }
         picture?.let {
             bg.setImageDrawable(it)
@@ -153,7 +157,7 @@ class Hook : IXposedHookLoadPackage {
         fun resolve(value: String?) = if (value == "auto") auto else parse(value)
         val logoColor = resolve(cfg.getString("logoColor"))
         val face = if (cfg.getBoolean("customFont")) {
-            runCatching { Typeface.Builder(fetch(c, "font")).build() }.getOrNull()
+            runCatching { Typeface.Builder(fetch(c, "font", cfg)).build() }.getOrNull()
         } else null
 
         when (cfg.getInt("logoMode", 0)) {
@@ -163,7 +167,7 @@ class Hook : IXposedHookLoadPackage {
                 scaleType = ImageView.ScaleType.FIT_START
             }
             2 -> logo?.apply {
-                bitmap(c, "logo")?.let { setImageBitmap(it) }
+                bitmap(c, "logo", cfg)?.let { setImageBitmap(it) }
                 scaleType = ImageView.ScaleType.FIT_START
             }
             3 -> logo?.visibility = View.GONE

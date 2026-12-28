@@ -10,6 +10,10 @@ import java.io.File
 class ConfigProvider : ContentProvider() {
     override fun onCreate() = true
     override fun call(method: String, arg: String?, extras: Bundle?) = Bundle().apply {
+        listOf("bg", "bg_night", "logo", "font").forEach { name ->
+            val file = File(context!!.filesDir, name)
+            if (file.exists()) putString("stamp_$name", "${file.lastModified()}:${file.length()}")
+        }
         context!!.getSharedPreferences("cfg", 0).all.forEach { (k, v) ->
             when (v) {
                 is Int -> putInt(k, v)
