@@ -135,7 +135,17 @@ class MainActivity : ComponentActivity() {
         Item { Segments(listOf("XOS", "Teks", "PNG", "Off"), mode) { put("logoMode", it) } }
         if (mode == 1) Item { Input("logoText", "Teks logo") }
         if (mode == 2) Picker("logo", "Pilih PNG", "Disarankan rasio 8:3") {}
-        if (mode < 2) Item { ColorField("logoColor", "Warna logo") }
+        if (mode < 2) {
+            val follow = str("logoColor") == "auto"
+            val toggle = { put("logoColor", if (follow) "" else "auto") }
+            Item(onClick = toggle) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Warna ikut banner", Modifier.weight(1f))
+                    Switch(follow, { toggle() })
+                }
+            }
+            if (!follow) Item { ColorField("logoColor", "Warna logo") }
+        }
         if (mode != 3) Position("logo")
     }
 
@@ -197,7 +207,8 @@ class MainActivity : ComponentActivity() {
                             ),
                         )
                     }
-                    val tint = color("logoColor")
+                    val auto = remember(bg) { bg?.let { Color(bannerColor(it)) } }
+                    val tint = if (str("logoColor") == "auto") auto else color("logoColor")
                     val logoAt = Modifier.offset((10 + int("logoX")).dp, (18 + int("logoY")).dp).size(128.dp, 48.dp)
                     if (mode == 1) {
                         Text(str("logoText"), logoAt, color = tint ?: Color.White,

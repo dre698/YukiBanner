@@ -9,6 +9,7 @@ import android.widget.ImageView
 import android.widget.TextView
 import de.robv.android.xposed.*
 import de.robv.android.xposed.callbacks.XC_LoadPackage
+import java.io.File
 
 class Hook : IXposedHookLoadPackage {
     override fun handleLoadPackage(lp: XC_LoadPackage.LoadPackageParam) {
@@ -29,10 +30,52 @@ class Hook : IXposedHookLoadPackage {
     private fun <T : View> View.byName(name: String): T? =
         findViewById(resources.getIdentifier(name, "id", "com.android.settings"))
 
-    private fun bitmap(c: Context, name: String): Bitmap? = runCatching {
-        c.contentResolver.openInputStream(Uri.parse("content://com.dre698.yuki.banner.config/$name"))
-            ?.use { BitmapFactory.decodeStream(it) }
-    }.getOrNull()
+    private val uri = "content://com.dre698.yuki.banner.config"
+
+    // Salinan disimpan di data Settings, dipakai kalau provider aplikasi tidak bisa diakses
+    private fun store(c: Context) = c.createDeviceProtectedStorageContext()
+
+    private fun config(c: Context): Bundle? {
+        val cache = store(c).getSharedPreferences("yukibanner", 0)
+        val live = runCatching { c.contentResolver.call(Uri.parse(uri), "get", null, null) }
+            .onFailure { XposedBridge.log("YukiBanner: provider gagal: $it") }
+            .getOrNull()
+        if (live != null) {
+            val edit = cache.edit().clear()
+            live.keySet().forEach { k ->
+                when (val v = live.get(k)) {
+                    is Int -> edit.putInt(k, v)
+                    is Boolean -> edit.putBoolean(k, v)
+                    is String -> edit.putString(k, v)
+                }
+            }
+            edit.apply()
+            return live
+        }
+        XposedBridge.log("YukiBanner: pakai cache (${cache.all.size} item)")
+        if (cache.all.isEmpty()) return null
+        return Bundle().apply {
+            cache.all.forEach { (k, v) ->
+                when (v) {
+                    is Int -> putInt(k, v)
+                    is Boolean -> putBoolean(k, v)
+                    is String -> putString(k, v)
+                }
+            }
+        }
+    }
+
+    private fun bitmap(c: Context, name: String): Bitmap? {
+        val file = File(store(c).filesDir, "yukibanner_$name")
+        runCatching {
+            c.contentResolver.openInputStream(Uri.parse("$uri/$name"))?.use { input ->
+                val tmp = File(file.path + ".tmp")
+                tmp.outputStream().use { input.copyTo(it) }
+                tmp.renameTo(file)
+            }
+        }.onFailure { XposedBridge.log("YukiBanner: gambar $name dari cache: $it") }
+        return BitmapFactory.decodeFile(file.path)
+    }
 
     private fun textBitmap(text: String, color: Int) = Paint(Paint.ANTI_ALIAS_FLAG).let { paint ->
         paint.textSize = 120f
@@ -47,7 +90,8 @@ class Hook : IXposedHookLoadPackage {
 
     private fun apply(root: View) {
         val c = root.context
-        val cfg: Bundle = c.contentResolver.call(Uri.parse("content://com.dre698.yuki.banner.config"), "get", null, null) ?: return
+        XposedBridge.log("YukiBanner: banner ditemukan")
+        val cfg = config(c) ?: return
         val bg = root.byName<ImageView>("os_version_bg") ?: return
         val logo = root.byName<ImageView>("os_version_logo")
         val card = root.byName<View>("os_version_card") ?: return
@@ -61,7 +105,16 @@ class Hook : IXposedHookLoadPackage {
             bg.setColorFilter(Color.argb(Math.abs(light) * 255 / 100, base, base, base), PorterDuff.Mode.SRC_ATOP)
         }
 
-        val logoColor = parse(cfg.getString("logoColor"))
+        val logoColor = if (cfg.getString("logoColor") == "auto") {
+            bg.drawable?.let { d ->
+                val old = d.copyBounds()
+                val small = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+                d.setBounds(0, 0, 96, 96)
+                d.draw(Canvas(small))
+                d.bounds = old
+                bannerColor(small)
+            }
+        } else parse(cfg.getString("logoColor"))
         when (cfg.getInt("logoMode", 0)) {
             0 -> logoColor?.let { logo?.setColorFilter(it, PorterDuff.Mode.SRC_IN) }
             1 -> logo?.apply {
