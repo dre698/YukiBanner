@@ -28,6 +28,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -713,8 +715,14 @@ class MainActivity : ComponentActivity() {
         val value = int(key, default)
         val s = MaterialTheme.colorScheme
         Column {
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Text(label, fontWeight = FontWeight.SemiBold)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(label, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                // Sits beside the value, so showing it never moves the slider under the finger
+                AnimatedVisibility(value != default, enter = expandHorizontally() + fadeIn(), exit = shrinkHorizontally() + fadeOut()) {
+                    IconButton({ put(key, default) }, Modifier.padding(end = 4.dp).size(32.dp)) {
+                        Icon(Icons.Rounded.Refresh, "Reset $label", Modifier.size(20.dp), s.primary)
+                    }
+                }
                 Text("$value", Modifier.background(s.secondaryContainer, CircleShape).padding(horizontal = 14.dp, vertical = 6.dp),
                     s.onSecondaryContainer, style = MaterialTheme.typography.labelLarge)
             }
