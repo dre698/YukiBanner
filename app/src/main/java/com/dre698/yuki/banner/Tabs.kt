@@ -163,7 +163,13 @@ internal fun MainActivity.BannerTab() {
         Item {
             Range("light", "Darken / lighten", 0, -100f..100f)
             Range("opacity", "Opacity", 100, 0f..100f)
-            Range("scrim", "Left gradient scrim", 0, 0f..100f)
+        }
+        Item {
+            Range("scrim", "Left scrim", 0, 0f..100f)
+            Range("scrimRight", "Right scrim", 0, 0f..100f)
+            Range("scrimTop", "Top scrim", 0, 0f..100f)
+            Range("scrimBottom", "Bottom scrim", 0, 0f..100f)
+            Range("vignette", "Vignette", 0, 0f..100f)
         }
     }
 }

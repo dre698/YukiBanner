@@ -23,7 +23,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asComposeRenderEffect
@@ -199,8 +198,13 @@ internal fun MainActivity.Preview() {
                 val srcWidth = picture?.intrinsicWidth ?: video?.width ?: 0
                 val srcHeight = picture?.intrinsicHeight ?: video?.height ?: 0
                 if (srcWidth > 0 && srcHeight > 0) Box(Modifier.fillMaxSize().cropGesture(srcWidth, srcHeight))
-                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
-                    listOf(Color.Black.copy(alpha = int("scrim") / 100f), Color.Transparent))))
+                val scrim = Scrim(int("scrim"), int("scrimRight"), int("scrimTop"), int("scrimBottom"), int("vignette"))
+                Box(Modifier.fillMaxSize().drawBehind {
+                    drawIntoCanvas {
+                        scrim.setBounds(0, 0, size.width.toInt(), size.height.toInt())
+                        scrim.draw(it.nativeCanvas)
+                    }
+                })
                 val px = LocalDensity.current.density
                 fun shadowed(key: String) = bool("${key}Shadow", bool("shadow"))
                 fun blur(key: String) = int("${key}ShadowBlur", 4)

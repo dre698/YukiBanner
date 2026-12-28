@@ -7,7 +7,6 @@ import android.widget.FrameLayout
 import android.content.res.Configuration
 import android.graphics.*
 import android.graphics.drawable.AnimatedImageDrawable
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.view.*
@@ -171,9 +170,12 @@ class Hook : IXposedHookLoadPackage {
         }
         // Anything that is not an image is tried as a video
         val video = if (picture == null) file?.let { videoInfo(it) } else null
-        val scrim = cfg.getInt("scrim", 0)
-        if (scrim > 0) bg.foreground = GradientDrawable(
-            GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.argb(scrim * 255 / 100, 0, 0, 0), Color.TRANSPARENT))
+        // "scrim" is the left one, kept under its old name so saved settings still work
+        val scrim = Scrim(
+            cfg.getInt("scrim", 0), cfg.getInt("scrimRight", 0), cfg.getInt("scrimTop", 0),
+            cfg.getInt("scrimBottom", 0), cfg.getInt("vignette", 0),
+        )
+        if (scrim.visible) bg.foreground = scrim
         bg.scaleType = ImageView.ScaleType.MATRIX
         bg.imageAlpha = cfg.getInt("opacity", 100) * 255 / 100
         val light = cfg.getInt("light", 0)
@@ -190,7 +192,7 @@ class Hook : IXposedHookLoadPackage {
             // the scrim has to sit above the video, not under it
             val shade = bg.foreground
             bg.foreground = null
-            if (scrim > 0) parent.addView(View(c).apply { background = shade }, at + 1, ViewGroup.LayoutParams(-1, -1))
+            if (scrim.visible) parent.addView(View(c).apply { background = shade }, at + 1, ViewGroup.LayoutParams(-1, -1))
             player.style(
                 zoom, cfg.getInt("cropX", 50) / 100f, cfg.getInt("cropY", 50) / 100f,
                 cfg.getInt("opacity", 100), light, if (cfg.getBoolean("sound")) cfg.getInt("volume", 100) else 0,
@@ -204,7 +206,7 @@ class Hook : IXposedHookLoadPackage {
         if (radius >= 0) roundCard(card, radius * c.resources.displayMetrics.density)
 
         // Flattens image, video and scrim before the card rounds them, or the picture shows as a line on the corners
-        if (scrim > 0) card.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        if (scrim.visible) card.setLayerType(View.LAYER_TYPE_HARDWARE, null)
 
         // Picked only when a color follows the banner, then remembered until the file or filters change
         val auto by lazy<Int?> {
