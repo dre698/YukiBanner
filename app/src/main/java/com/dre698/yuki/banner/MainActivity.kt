@@ -336,7 +336,16 @@ class MainActivity : ComponentActivity() {
 
     private fun load(name: String, custom: Boolean, fallback: String): Bitmap? = runCatching {
         if (custom) {
-            File(filesDir, name).let { BitmapFactory.decodeFile(it.path) ?: videoInfo(it)?.frame }
+            File(filesDir, name).let { file ->
+                // Only the ratio and colors matter here, so big pictures are sampled down
+                val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(file.path, options)
+                var sample = 1
+                while (options.outWidth / (sample * 2) >= resources.displayMetrics.widthPixels) sample *= 2
+                options.inJustDecodeBounds = false
+                options.inSampleSize = sample
+                BitmapFactory.decodeFile(file.path, options) ?: videoInfo(file)?.frame
+            }
         } else {
             val res = createPackageContext("com.android.settings", 0).resources
             val d = res.getDrawable(res.getIdentifier(fallback, "drawable", "com.android.settings"), null)
@@ -428,7 +437,7 @@ class MainActivity : ComponentActivity() {
                 ) {
                     val light = int("light")
                     val picture = remember(name, customBg, images) {
-                        if (customBg) decodeBanner(File(filesDir, name)) else bg?.let { BitmapDrawable(resources, it) }
+                        if (customBg) decodeBanner(File(filesDir, name), resources.displayMetrics.widthPixels * 2) else bg?.let { BitmapDrawable(resources, it) }
                     }
                     picture?.let { BannerImage(it) }
                     val video = remember(name, customBg, images) {

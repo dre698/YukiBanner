@@ -112,7 +112,11 @@ class Hook : IXposedHookLoadPackage {
             else -> null
         }
         val file = bgName?.let { fetch(c, it, cfg) }
-        val picture = file?.let { decodeBanner(it) }
+        val metrics = c.resources.displayMetrics
+        val zoom = cfg.getInt("cropZoom", 100) / 100f
+        val picture = file?.let {
+            decodeBanner(it, (metrics.widthPixels * zoom).toInt(), (320 * metrics.density * zoom).toInt())
+        }
         picture?.let {
             bg.setImageDrawable(it)
             (it as? AnimatedImageDrawable)?.start()
@@ -140,19 +144,27 @@ class Hook : IXposedHookLoadPackage {
             bg.foreground = null
             if (scrim > 0) parent.addView(View(c).apply { background = shade }, at + 1, ViewGroup.LayoutParams(-1, -1))
             player.style(
-                cfg.getInt("cropZoom", 100) / 100f, cfg.getInt("cropX", 50) / 100f, cfg.getInt("cropY", 50) / 100f,
+                zoom, cfg.getInt("cropX", 50) / 100f, cfg.getInt("cropY", 50) / 100f,
                 cfg.getInt("opacity", 100), light,
             )
             bg.imageAlpha = 0
         }
 
-        val auto = video?.frame?.let { bannerColor(it) } ?: bg.drawable?.let { d ->
-            val old = d.copyBounds()
-            val small = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
-            d.setBounds(0, 0, 96, 96)
-            d.draw(Canvas(small))
-            d.bounds = old
-            bannerColor(small)
+        // Picked only when a color follows the banner, then remembered until the file or filters change
+        val auto by lazy<Int?> {
+            val stamps = store(c).getSharedPreferences("yukibanner_stamps", 0)
+            val sig = cfg.getString("stamp_$bgName")?.let { "$bgName:$it:$light:${cfg.getInt("opacity", 100)}" }
+            if (sig != null && stamps.getString("color_sig", null) == sig) return@lazy stamps.getInt("color", Color.WHITE)
+            val picked = video?.frame?.let { bannerColor(it) } ?: bg.drawable?.let { d ->
+                val old = d.copyBounds()
+                val small = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+                d.setBounds(0, 0, 96, 96)
+                d.draw(Canvas(small))
+                d.bounds = old
+                bannerColor(small)
+            }
+            if (sig != null && picked != null) stamps.edit().putString("color_sig", sig).putInt("color", picked).apply()
+            picked
         }
         fun resolve(value: String?) = if (value == "auto") auto else parse(value)
         val logoColor = resolve(cfg.getString("logoColor"))
@@ -193,35 +205,44 @@ class Hook : IXposedHookLoadPackage {
             root.byName<TextView>(it)?.setShadowLayer(4 * density, 0f, density, 0xB0000000.toInt())
         }
 
+        // Looked up once, because the listener below runs on every frame while a video plays
+        val number = root.byName<TextView>("os_number")
+        val base = root.byName<TextView>("os_base")
+        val tips = root.byName<TextView>("tv_new_version_tips")
+        val texts = listOfNotNull(number, base, tips)
+        val custom = listOf(base to cfg.getString("baseText").orEmpty(), tips to cfg.getString("tipsText").orEmpty())
+        val hidden = listOfNotNull(
+            number.takeIf { cfg.getBoolean("hideVersion") },
+            base.takeIf { cfg.getBoolean("hideBase") },
+            root.byName<View>("bt_new_version_button").takeIf { cfg.getBoolean("hideButton") },
+            tips.takeIf { cfg.getBoolean("hideTips") },
+            root.byName<View>("iv_update_dot").takeIf { cfg.getBoolean("hideTips") },
+        )
+        val versionScale = cfg.getInt("versionScale", 100) / 100f
+        val cropX = cfg.getInt("cropX", 50) / 100f
+        val cropY = cfg.getInt("cropY", 50) / 100f
+        val matrix = Matrix()
+
         // Settings sets text after inflate, so values are re-applied before draw
         val enforce = ViewTreeObserver.OnPreDrawListener {
             var changed = false
-            root.byName<TextView>("os_number")?.let {
+            number?.let {
                 if (version.isNotEmpty() && it.text.toString() != version) { it.text = version; changed = true }
             }
-            listOf("os_base" to "baseText", "tv_new_version_tips" to "tipsText").forEach { (id, key) ->
-                val wanted = cfg.getString(key).orEmpty()
-                root.byName<TextView>(id)?.let {
-                    if (wanted.isNotEmpty() && it.text.toString() != wanted) { it.text = wanted; changed = true }
-                }
+            custom.forEach { (view, wanted) ->
+                if (view != null && wanted.isNotEmpty() && view.text.toString() != wanted) { view.text = wanted; changed = true }
             }
-            if (textColor != null) listOf("os_number", "os_base", "tv_new_version_tips").forEach { id ->
-                root.byName<TextView>(id)?.let {
-                    if (it.currentTextColor != textColor) { it.setTextColor(textColor); changed = true }
-                }
+            texts.forEach {
+                if (textColor != null && it.currentTextColor != textColor) { it.setTextColor(textColor); changed = true }
+                if (face != null && it.typeface != face) { it.typeface = face; changed = true }
             }
-            root.byName<TextView>("os_number")?.let {
+            number?.let {
                 it.pivotX = 0f
                 it.pivotY = 0f
-                it.scaleX = cfg.getInt("versionScale", 100) / 100f
-                it.scaleY = it.scaleX
-                val textWidth = it.paint.measureText(it.text.toString()) + it.paddingLeft + it.paddingRight
+                it.scaleX = versionScale
+                it.scaleY = versionScale
+                val textWidth = it.paint.measureText(it.text, 0, it.text.length) + it.paddingLeft + it.paddingRight
                 if (place(it, card, cfg, "version", textWidth, it.height.toFloat())) changed = true
-            }
-            if (face != null) listOf("os_number", "os_base", "tv_new_version_tips").forEach { id ->
-                root.byName<TextView>(id)?.let {
-                    if (it.typeface != face) { it.typeface = face; changed = true }
-                }
             }
             logo?.let {
                 if (ownLogo != null && it.drawable !== ownLogo) {
@@ -231,16 +252,8 @@ class Hook : IXposedHookLoadPackage {
                 }
                 if (logoMode == 3 && it.visibility != View.GONE) { it.visibility = View.GONE; changed = true }
             }
-            val hidden = buildList {
-                if (cfg.getBoolean("hideVersion")) add("os_number")
-                if (cfg.getBoolean("hideBase")) add("os_base")
-                if (cfg.getBoolean("hideButton")) add("bt_new_version_button")
-                if (cfg.getBoolean("hideTips")) { add("tv_new_version_tips"); add("iv_update_dot") }
-            }
-            hidden.forEach { id ->
-                root.byName<View>(id)?.let {
-                    if (it.visibility != View.GONE) { it.visibility = View.GONE; changed = true }
-                }
+            hidden.forEach {
+                if (it.visibility != View.GONE) { it.visibility = View.GONE; changed = true }
             }
             val d = bg.drawable
             val target = when {
@@ -255,15 +268,12 @@ class Hook : IXposedHookLoadPackage {
             }
             val image = bg.drawable
             if (image != null && bg.width > 0 && image.intrinsicWidth > 0) {
-                val s = maxOf(bg.width / image.intrinsicWidth.toFloat(), bg.height / image.intrinsicHeight.toFloat()) *
-                    cfg.getInt("cropZoom", 100) / 100f
-                val matrix = Matrix().apply {
-                    setScale(s, s)
-                    postTranslate(
-                        (bg.width - image.intrinsicWidth * s) * cfg.getInt("cropX", 50) / 100f,
-                        (bg.height - image.intrinsicHeight * s) * cfg.getInt("cropY", 50) / 100f,
-                    )
-                }
+                val s = maxOf(bg.width / image.intrinsicWidth.toFloat(), bg.height / image.intrinsicHeight.toFloat()) * zoom
+                matrix.setScale(s, s)
+                matrix.postTranslate(
+                    (bg.width - image.intrinsicWidth * s) * cropX,
+                    (bg.height - image.intrinsicHeight * s) * cropY,
+                )
                 if (bg.imageMatrix != matrix) { bg.imageMatrix = matrix; changed = true }
             }
             logo?.let {

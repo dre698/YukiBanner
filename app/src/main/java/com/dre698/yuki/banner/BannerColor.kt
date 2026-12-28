@@ -33,8 +33,15 @@ fun bannerColor(source: Bitmap): Int {
 }
 
 // Software allocation so the first frame can also be drawn on a plain Canvas for the color pick
-fun decodeBanner(file: File): Drawable? = runCatching {
-    ImageDecoder.decodeDrawable(ImageDecoder.createSource(file)) { decoder, _, _ ->
+// Shrinks big pictures to the smallest size that still covers width x height
+fun decodeBanner(file: File, width: Int = 0, height: Int = 0): Drawable? = runCatching {
+    ImageDecoder.decodeDrawable(ImageDecoder.createSource(file)) { decoder, info, _ ->
         decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        val w = info.size.width
+        val h = info.size.height
+        val scale = maxOf(width / w.toFloat(), height / h.toFloat())
+        if (scale > 0f && scale < 1f) {
+            decoder.setTargetSize((w * scale).toInt().coerceAtLeast(1), (h * scale).toInt().coerceAtLeast(1))
+        }
     }
 }.getOrNull()

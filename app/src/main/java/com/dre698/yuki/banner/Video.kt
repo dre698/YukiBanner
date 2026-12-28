@@ -19,19 +19,27 @@ import java.io.FileInputStream
 import kotlin.math.abs
 import kotlin.math.max
 
-class VideoInfo(val file: File, val width: Int, val height: Int, val frame: Bitmap?)
+class VideoInfo(val file: File, val width: Int, val height: Int) {
+    // Decoding a frame is the slow part, so it only happens when somebody needs it
+    val frame: Bitmap? by lazy {
+        retrieve(file) { it.getScaledFrameAtTime(-1, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 512, 512) }
+    }
+}
 
-fun videoInfo(file: File): VideoInfo? = runCatching {
+private fun <T> retrieve(file: File, block: (MediaMetadataRetriever) -> T?): T? = runCatching {
     MediaMetadataRetriever().use { r ->
         FileInputStream(file).use { r.setDataSource(it.fd) }
-        fun meta(key: Int) = r.extractMetadata(key)?.toIntOrNull() ?: 0
-        val w = meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
-        val h = meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
-        val turned = meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION) % 180 != 0
-        if (w <= 0 || h <= 0) null
-        else VideoInfo(file, if (turned) h else w, if (turned) w else h, r.frameAtTime)
+        block(r)
     }
 }.getOrNull()
+
+fun videoInfo(file: File): VideoInfo? = retrieve(file) { r ->
+    fun meta(key: Int) = r.extractMetadata(key)?.toIntOrNull() ?: 0
+    val w = meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+    val h = meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+    val turned = meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION) % 180 != 0
+    if (w <= 0 || h <= 0) null else VideoInfo(file, if (turned) h else w, if (turned) w else h)
+}
 
 // Muted loop. The player lives only while the view is attached
 class BannerVideo(context: Context, private val info: VideoInfo) : TextureView(context) {
