@@ -180,7 +180,7 @@ internal fun MainActivity.LogoTab() {
     Section("Logo") {
         Item {
             Header(Icons.Rounded.Star, "Logo type", "What sits at the top of the banner")
-            Segments(listOf("XOS", "Text", "PNG", "Off"), mode) { put("logoMode", it) }
+            Segments(listOf("Stock", "Text", "PNG", "Off"), mode) { put("logoMode", it) }
         }
         Reveal(mode == 1) { Item { Input("logoText", "Logo text") } }
         Reveal(mode == 2) { Picker("logo", "Choose PNG", "Recommended ratio 8:3") {} }
