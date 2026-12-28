@@ -209,6 +209,7 @@ class Hook : IXposedHookLoadPackage {
             }
             val hidden = buildList {
                 if (cfg.getBoolean("hideVersion")) add("os_number")
+                if (cfg.getBoolean("hideBase")) add("os_base")
                 if (cfg.getBoolean("hideButton")) add("bt_new_version_button")
                 if (cfg.getBoolean("hideTips")) { add("tv_new_version_tips"); add("iv_update_dot") }
             }

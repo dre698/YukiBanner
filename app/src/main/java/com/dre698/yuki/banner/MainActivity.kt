@@ -272,6 +272,7 @@ class MainActivity : ComponentActivity() {
             if (!follow) Item { ColorField("textColor", "Text color") }
         }
         Section("Other text") {
+            Toggle("hideBase", "Hide base line", "Remove \"Based on Android\"", Icons.Rounded.Close)
             Item {
                 Input("baseText", "Base line (empty = original)")
                 Input("tipsText", "Update hint (empty = original)")
@@ -463,7 +464,7 @@ class MainActivity : ComponentActivity() {
                     }
                     val line = if (bool("hideTips")) str("baseText").ifEmpty { "Based on Android" }
                     else "● " + str("tipsText").ifEmpty { "New version found" }
-                    Text(line, Modifier.offset(22.dp, 95.dp), color = textColor.copy(alpha = .7f), fontSize = 12.sp,
+                    if (!bool("hideTips") || !bool("hideBase")) Text(line, Modifier.offset(22.dp, 95.dp), color = textColor.copy(alpha = .7f), fontSize = 12.sp,
                         fontFamily = family ?: FontFamily.Default, style = LocalTextStyle.current.merge(shadow), maxLines = 1)
                     if (!bool("hideButton")) {
                         Text(
