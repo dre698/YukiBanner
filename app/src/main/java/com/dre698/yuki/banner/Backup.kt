@@ -51,7 +51,8 @@ internal fun MainActivity.Presets() {
     }
 }
 
-internal val savedFiles = listOf("bg", "bg_night", "logo", "font", "logoFont") + (0 until 20).map { "slide_$it" }
+internal val savedFiles = listOf("bg", "bg_night", "logo", "font", "logoFont") + (0 until 20).map { "slide_$it" } +
+    (0 until MAX_STICKERS).map { "sticker_$it" }
 
 internal fun MainActivity.backup(uri: android.net.Uri) {
     ZipOutputStream(contentResolver.openOutputStream(uri, "wt")!!).use { zip ->

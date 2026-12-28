@@ -338,6 +338,26 @@ class Hook : IXposedHookLoadPackage {
             // lets the shadow spill past the view edges
             (it.parent as? ViewGroup)?.clipChildren = false
         }
+        val stickers = (0 until MAX_STICKERS).mapNotNull { i ->
+            val key = "sticker$i"
+            val parent = card as? ViewGroup
+            if (parent == null || !cfg.getBoolean(key)) return@mapNotNull null
+            val drawable = decodeSticker(fetch(c, "sticker_$i", cfg)) ?: return@mapNotNull null
+            val (w, h) = stickerSize(drawable)
+            val view = ImageView(c).apply {
+                setImageDrawable(drawable)
+                scaleType = ImageView.ScaleType.FIT_XY
+                alpha = cfg.getInt("${key}Alpha", 100) / 100f
+                if (shadowed(key)) setRenderEffect(shadowEffect(density, blur(key), shade(key)))
+            }
+            val params = FrameLayout.LayoutParams((w * density).toInt(), (h * density).toInt(), Gravity.TOP or Gravity.LEFT)
+            params.setMargins((stickerLeft(i) * density).toInt(), (16 * density).toInt(), 0, 0)
+            runCatching {
+                parent.addView(view, params)
+                (drawable as? AnimatedImageDrawable)?.start()
+                key to view
+            }.getOrNull()
+        }
         // Built once, so bold is not stacked on an already styled face on every frame
         val faces = listOf(number to "version", base to "base", tips to "tips").associate { (view, key) ->
             val style = fontStyle(cfg, key)
@@ -457,11 +477,21 @@ class Hook : IXposedHookLoadPackage {
                 it.scaleY = it.scaleX
                 if (place(it, card, cfg, "extra", it.width.toFloat(), it.height.toFloat())) changed = true
             }
+            stickers.forEach { (key, view) ->
+                if (view.width > 0) {
+                    view.pivotX = 0f
+                    view.pivotY = 0f
+                    view.scaleX = cfg.getInt("${key}Scale", 100) / 100f
+                    view.scaleY = view.scaleX
+                    if (place(view, card, cfg, key, view.width.toFloat(), view.height.toFloat())) changed = true
+                }
+            }
             !changed
         }
         root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {
                 (bg.drawable as? AnimatedImageDrawable)?.start()
+                stickers.forEach { (_, view) -> (view.drawable as? AnimatedImageDrawable)?.start() }
                 v.viewTreeObserver.addOnPreDrawListener(enforce)
             }
             override fun onViewDetachedFromWindow(v: View) = v.viewTreeObserver.removeOnPreDrawListener(enforce)

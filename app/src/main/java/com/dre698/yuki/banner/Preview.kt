@@ -294,6 +294,7 @@ internal fun MainActivity.Preview() {
                         style = LocalTextStyle.current.merge(shadow("button")),
                     )
                 }
+                repeat(MAX_STICKERS) { StickerPreview(it) }
                 if (str("extraText").isNotEmpty()) {
                     Text(
                         str("extraText"),

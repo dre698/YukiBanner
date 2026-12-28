@@ -302,6 +302,7 @@ internal fun MainActivity.MoreTab() {
             Position("extra")
         }
     }
+    Section("Stickers") { StickerList() }
     Section("App") {
         Item {
             Header(Icons.Rounded.Edit, "Color style", "How strongly the banner colors show")
