@@ -203,10 +203,15 @@ internal fun MainActivity.Preview() {
                     listOf(Color.Black.copy(alpha = int("scrim") / 100f), Color.Transparent))))
                 val px = LocalDensity.current.density
                 fun shadowed(key: String) = bool("${key}Shadow", bool("shadow"))
-                fun shadow(key: String) = if (shadowed(key)) TextStyle(shadow = Shadow(Color(0xB0000000), Offset(0f, px), 4 * px))
+                fun blur(key: String) = int("${key}ShadowBlur", 4)
+                fun shade(key: String) = (color("${key}ShadowColor") ?: Color.Black)
+                    .copy(alpha = int("${key}ShadowAlpha", 69) / 100f)
+                fun shadow(key: String) = if (shadowed(key)) TextStyle(shadow = Shadow(shade(key), Offset(0f, px), blur(key) * px))
                 else TextStyle()
-                val logoShadow = if (shadowed("logo")) Modifier.graphicsLayer { renderEffect = shadowEffect(px).asComposeRenderEffect() }
-                else Modifier
+                val logoShadow = if (shadowed("logo")) {
+                    val effect = shadowEffect(px, blur("logo"), shade("logo").toArgb())
+                    Modifier.graphicsLayer { renderEffect = effect.asComposeRenderEffect() }
+                } else Modifier
                 val auto = remember(bg) { bg?.let { Color(bannerColor(it)) } }
                 val customFont = bool("customFont")
                 val customLogoFont = bool("customLogoFont")

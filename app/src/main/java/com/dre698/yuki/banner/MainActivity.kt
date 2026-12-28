@@ -48,17 +48,29 @@ class MainActivity : ComponentActivity() {
     // One entry per finished drag or pinch, holding the values from before it
     internal val history = mutableStateListOf<Map<String, Int>>()
 
+    // Moves taken back by undo, dropped as soon as a new move is made
+    internal val future = mutableStateListOf<Map<String, Int>>()
+
     internal val expanded = mutableStateMapOf<String, Boolean>()
 
     internal var cropRecorded = false
 
     internal fun record(vararg values: Pair<String, Int>) {
+        future.clear()
+        values.forEach { (key, default) -> if (!prefs.contains(key)) prefs.edit().putInt(key, default).apply() }
         history.add(values.associate { (key, default) -> key to prefs.getInt(key, default) })
         if (history.size > 30) history.removeAt(0)
     }
 
-    internal fun undo() {
-        if (history.isNotEmpty()) history.removeAt(history.lastIndex).forEach { (key, value) -> put(key, value) }
+    internal fun undo() = step(history, future)
+
+    internal fun redo() = step(future, history)
+
+    private fun step(from: MutableList<Map<String, Int>>, to: MutableList<Map<String, Int>>) {
+        if (from.isEmpty()) return
+        val values = from.removeAt(from.lastIndex)
+        to.add(values.keys.associateWith { prefs.getInt(it, values.getValue(it)) })
+        values.forEach { (key, value) -> put(key, value) }
     }
 
     internal fun int(k: String, d: Int = 0): Int { rev; return prefs.getInt(k, d) }

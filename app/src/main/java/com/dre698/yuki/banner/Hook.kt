@@ -319,18 +319,20 @@ class Hook : IXposedHookLoadPackage {
         extra?.alpha = cfg.getInt("extraAlpha", 100) / 100f
         // Falls back to the old single "shadow" switch until the element has its own
         fun shadowed(key: String) = cfg.getBoolean("${key}Shadow", cfg.getBoolean("shadow"))
+        fun blur(key: String) = cfg.getInt("${key}ShadowBlur", 4)
+        fun shade(key: String) =
+            shadowArgb(cfg.getInt("${key}ShadowAlpha", 69), parse(cfg.getString("${key}ShadowColor")) ?: Color.BLACK)
+        fun TextView.textShadow(key: String) = setShadowLayer(blur(key) * density, 0f, density, shade(key))
         listOf(
             "os_number" to "version", "os_base" to "base",
             "tv_new_version_tips" to "tips", "bt_new_version_button" to "button",
         ).forEach { (id, key) ->
-            if (shadowed(key)) (root.byName<View>(id) as? TextView)?.textShadow(density)
+            if (shadowed(key)) (root.byName<View>(id) as? TextView)?.textShadow(key)
         }
-        if (shadowed("extra")) extra?.textShadow(density)
-        listOfNotNull(
-            logo.takeIf { shadowed("logo") },
-            root.byName<View>("iv_update_dot").takeIf { shadowed("tips") },
-        ).forEach {
-            it.setRenderEffect(shadowEffect(density))
+        if (shadowed("extra")) extra?.textShadow("extra")
+        listOf(logo to "logo", root.byName<View>("iv_update_dot") to "tips").forEach { (view, key) ->
+            val it = view?.takeIf { shadowed(key) } ?: return@forEach
+            it.setRenderEffect(shadowEffect(density, blur(key), shade(key)))
             // lets the shadow spill past the view edges
             (it.parent as? ViewGroup)?.clipChildren = false
         }
@@ -498,8 +500,6 @@ class Hook : IXposedHookLoadPackage {
         view.translationY = y
         return true
     }
-
-    private fun TextView.textShadow(density: Float) = setShadowLayer(4 * density, 0f, density, 0xB0000000.toInt())
 
     private fun fontStyle(cfg: Bundle, key: String, boldByDefault: Boolean = false) =
         (if (cfg.getBoolean("${key}Bold", boldByDefault)) Typeface.BOLD else 0) or

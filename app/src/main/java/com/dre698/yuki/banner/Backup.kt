@@ -79,6 +79,7 @@ internal fun MainActivity.restore(uri: android.net.Uri) {
     }
     prefs.edit().clear().apply()
     history.clear()
+    future.clear()
     json.keys().forEach { put(it, json.get(it)) }
     rev++
     images++

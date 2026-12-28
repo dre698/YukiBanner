@@ -67,11 +67,13 @@ fun textBitmap(text: String, color: Int, face: Typeface?) = Paint(Paint.ANTI_ALI
 }
 
 // Drop shadow for views without setShadowLayer (logo, dot), same look as the text shadow
-fun shadowEffect(density: Float): RenderEffect {
-    val radius = 4 * density
+fun shadowEffect(density: Float, blur: Int, color: Int): RenderEffect {
+    val radius = blur * density
     val shadow = RenderEffect.createColorFilterEffect(
-        PorterDuffColorFilter(0xB0000000.toInt(), PorterDuff.Mode.SRC_IN),
+        PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN),
         RenderEffect.createBlurEffect(radius, radius, RenderEffect.createOffsetEffect(0f, density), Shader.TileMode.DECAL),
     )
     return RenderEffect.createBlendModeEffect(shadow, RenderEffect.createOffsetEffect(0f, 0f), BlendMode.SRC_OVER)
 }
+
+fun shadowArgb(alpha: Int, rgb: Int) = (alpha * 255 / 100 shl 24) or (rgb and 0xFFFFFF)

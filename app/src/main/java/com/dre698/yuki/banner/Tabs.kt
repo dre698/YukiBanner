@@ -20,6 +20,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.foundation.layout.*
@@ -49,6 +50,11 @@ internal fun MainActivity.Screen() {
                 AnimatedVisibility(history.isNotEmpty(), enter = expandHorizontally() + fadeIn(), exit = shrinkHorizontally() + fadeOut()) {
                     FilledTonalIconButton(::undo, Modifier.padding(end = 8.dp).size(48.dp)) {
                         Icon(Icons.AutoMirrored.Rounded.Undo, "Undo move")
+                    }
+                }
+                AnimatedVisibility(future.isNotEmpty(), enter = expandHorizontally() + fadeIn(), exit = shrinkHorizontally() + fadeOut()) {
+                    FilledTonalIconButton(::redo, Modifier.padding(end = 8.dp).size(48.dp)) {
+                        Icon(Icons.AutoMirrored.Rounded.Redo, "Redo move")
                     }
                 }
                 FilledTonalIconButton(::restartSettings, Modifier.size(48.dp)) {
@@ -258,6 +264,13 @@ internal fun MainActivity.TextLook(prefix: String, boldByDefault: Boolean = fals
 internal fun MainActivity.ShadowSwitch(prefix: String) {
     val on = bool("${prefix}Shadow", bool("shadow"))
     SwitchItem(Icons.Rounded.Edit, "Shadow", "Keeps it readable on bright images", on) { put("${prefix}Shadow", !on) }
+    Reveal(on) {
+        Item {
+            Range("${prefix}ShadowAlpha", "Shadow opacity (%)", 69, 0f..100f)
+            Range("${prefix}ShadowBlur", "Shadow blur", 4, 1f..16f)
+            ColorField("${prefix}ShadowColor", "Shadow color (A = black)")
+        }
+    }
 }
 
 @Composable
@@ -350,6 +363,7 @@ internal fun MainActivity.ResetItem() {
                 asking = false
                 prefs.edit().clear().apply()
                 history.clear()
+                future.clear()
                 savedFiles.forEach { File(filesDir, it).delete() }
                 rev++
                 images++
