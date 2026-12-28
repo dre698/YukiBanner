@@ -21,7 +21,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -55,6 +62,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -137,9 +145,19 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 Box(Modifier.padding(horizontal = 16.dp)) { Preview() }
-                key(tab) {
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-                        when (tab) {
+                // Full-width slide in the order of the tabs. The spring starts fast and settles without bouncing
+                val slide = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow, IntOffset.VisibilityThreshold)
+                AnimatedContent(
+                    targetState = tab,
+                    modifier = Modifier.weight(1f).clipToBounds(),
+                    transitionSpec = {
+                        val side = if (targetState > initialState) 1 else -1
+                        slideInHorizontally(slide) { it * side } togetherWith slideOutHorizontally(slide) { -it * side }
+                    },
+                    label = "tab",
+                ) { page ->
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+                        when (page) {
                             0 -> BannerTab()
                             1 -> LogoTab()
                             2 -> VersionTab()
