@@ -59,4 +59,4 @@ Pushing a tag also publishes a GitHub Release, with notes taken from the commit 
 
 ## License
 
-Licensed under the GNU Affero General Public License v3.0 (AGPL-3.0). See [LICENSE](LICENSE).
+Proprietary. You may use the app and share the unmodified official APK for free, with credit. Modifying, redistributing the source or selling it is not allowed. See [LICENSE](LICENSE).
