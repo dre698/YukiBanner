@@ -48,7 +48,7 @@ import java.io.File
 @Composable
 internal fun MainActivity.bgName() = when {
     isSystemInDarkTheme() && bool("customNight") -> "bg_night"
-    bool("slideshow") -> "slide_0"
+    bool("slideshow") -> "slide_${slide.coerceIn(0, maxOf(int("slideCount") - 1, 0))}"
     else -> "bg"
 }
 

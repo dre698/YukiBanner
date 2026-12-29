@@ -1,5 +1,8 @@
 package com.dre698.yuki.banner
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.ColorStateList
 import android.os.SystemClock
@@ -7,6 +10,7 @@ import android.widget.FrameLayout
 import android.content.res.Configuration
 import android.graphics.*
 import android.graphics.drawable.AnimatedImageDrawable
+import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Bundle
 import android.view.*
@@ -15,6 +19,7 @@ import android.widget.TextView
 import de.robv.android.xposed.*
 import de.robv.android.xposed.callbacks.XC_LoadPackage
 import java.io.File
+import java.util.concurrent.Executors
 
 class Hook : IXposedHookLoadPackage {
     override fun handleLoadPackage(lp: XC_LoadPackage.LoadPackageParam) {
@@ -102,13 +107,23 @@ class Hook : IXposedHookLoadPackage {
 
     private fun bitmap(c: Context, name: String, cfg: Bundle): Bitmap? = BitmapFactory.decodeFile(fetch(c, name, cfg).path)
 
+    // Decodes the next slide away from the UI thread
+    private val decoder by lazy { Executors.newSingleThreadExecutor() }
+
+    private fun following(cfg: Bundle, index: Int, count: Int) = when {
+        count < 2 -> 0
+        // any slide but the one on screen
+        cfg.getBoolean("slideShuffle") -> (index + 1 + (0 until count - 1).random()) % count
+        else -> (index + 1) % count
+    }
+
     // One step per opening: Settings inflates the card twice in a row
-    private fun nextSlide(c: Context, count: Int): String {
+    private fun nextSlide(c: Context, cfg: Bundle, count: Int): String {
         val state = store(c).getSharedPreferences("yukibanner_stamps", 0)
         var index = state.getInt("slide", -1)
         val now = SystemClock.elapsedRealtime()
         if (index < 0 || Math.abs(now - state.getLong("slide_at", 0)) > 2000) {
-            index = (index + 1) % count
+            index = following(cfg, index, count)
             state.edit().putInt("slide", index).putLong("slide_at", now).apply()
         }
         return "slide_${index % count}"
@@ -154,7 +169,7 @@ class Hook : IXposedHookLoadPackage {
         val night = c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         val bgName = when {
             night && cfg.getBoolean("customNight") -> "bg_night"
-            cfg.getBoolean("slideshow") && cfg.getInt("slideCount", 0) > 0 -> nextSlide(c, cfg.getInt("slideCount", 0))
+            cfg.getBoolean("slideshow") && cfg.getInt("slideCount", 0) > 0 -> nextSlide(c, cfg, cfg.getInt("slideCount", 0))
             cfg.getBoolean("customBg") -> "bg"
             else -> null
         }
@@ -258,7 +273,11 @@ class Hook : IXposedHookLoadPackage {
             }
         }
         // Newer Settings may assign its own background after inflate
-        val ownBg = if (picture != null) bg.drawable else null
+        var ownBg = if (picture != null) bg.drawable else null
+
+        val slideCount = cfg.getInt("slideCount", 0)
+        val interval = cfg.getInt("slideInterval", 0) * 1000L
+        val rotating = bgName?.startsWith("slide_") == true && picture != null && slideCount > 1 && interval > 0
 
         val version = cfg.getString("version").orEmpty()
         val textColor = resolve(cfg.getString("textColor"))
@@ -435,7 +454,8 @@ class Hook : IXposedHookLoadPackage {
                 if (it.visibility != View.INVISIBLE) { it.visibility = View.INVISIBLE; changed = true }
             }
             if (ownBg != null && bg.drawable !== ownBg) { bg.setImageDrawable(ownBg); changed = true }
-            val d = bg.drawable
+            // the card keeps the first slide's ratio, so it doesn't jump on every change
+            val d = if (rotating) picture else bg.drawable
             val target = when {
                 heightMode == 2 -> (cfg.getInt("height", 178) * density).toInt()
                 heightMode == 0 && video != null -> card.width * video.height / video.width
@@ -494,13 +514,85 @@ class Hook : IXposedHookLoadPackage {
             }
             !changed
         }
+        var index = bgName?.substringAfter("slide_", "")?.toIntOrNull() ?: 0
+        var fade: ValueAnimator? = null
+        val plainBackground = bg.background
+
+        fun show(next: Drawable) {
+            fade?.end()
+            val old = bg.drawable
+            val oldMatrix = Matrix(bg.imageMatrix)
+            val full = cfg.getInt("opacity", 100) * 255 / 100
+            ownBg = next
+            bg.setImageDrawable(next)
+            (next as? AnimatedImageDrawable)?.start()
+            if (old == null || !cfg.getBoolean("slideFade", true)) return
+            // the old picture stays behind while the new one fades in over it
+            bg.background = Backdrop(old, oldMatrix)
+            bg.imageAlpha = 0
+            fade = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 600
+                addUpdateListener {
+                    val f = it.animatedValue as Float
+                    bg.imageAlpha = (full * f).toInt()
+                    if (full < 255) old.alpha = (full * (1 - f)).toInt()
+                    bg.invalidate()
+                }
+                addListener(object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: Animator) {
+                        bg.background = plainBackground
+                        bg.imageAlpha = full
+                    }
+                })
+                start()
+            }
+        }
+
+        val rect = Rect()
+        val rotate = object : Runnable {
+            override fun run() {
+                val tick = this
+                // nothing changes while the card is off screen
+                if (!bg.isShown || !bg.getGlobalVisibleRect(rect)) {
+                    bg.postDelayed(tick, interval)
+                    return
+                }
+                val next = following(cfg, index, slideCount)
+                decoder.execute {
+                    val drawable = runCatching {
+                        decodeBanner(
+                            fetch(c, "slide_$next", cfg),
+                            (metrics.widthPixels * zoom).toInt(), (320 * metrics.density * zoom).toInt(),
+                        )
+                    }.getOrNull()
+                    bg.post {
+                        if (!bg.isAttachedToWindow) return@post
+                        index = next
+                        if (drawable != null) {
+                            show(drawable)
+                            store(c).getSharedPreferences("yukibanner_stamps", 0).edit().putInt("slide", next).apply()
+                        }
+                        bg.removeCallbacks(tick)
+                        bg.postDelayed(tick, interval)
+                    }
+                }
+            }
+        }
         root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {
                 (bg.drawable as? AnimatedImageDrawable)?.start()
                 stickers.forEach { (_, view) -> ((view.getChildAt(0) as ImageView).drawable as? AnimatedImageDrawable)?.start() }
                 v.viewTreeObserver.addOnPreDrawListener(enforce)
+                if (rotating) {
+                    bg.removeCallbacks(rotate)
+                    bg.postDelayed(rotate, interval)
+                }
             }
-            override fun onViewDetachedFromWindow(v: View) = v.viewTreeObserver.removeOnPreDrawListener(enforce)
+            override fun onViewDetachedFromWindow(v: View) {
+                bg.removeCallbacks(rotate)
+                fade?.end()
+                v.viewTreeObserver.removeOnPreDrawListener(enforce)
+            }
         })
     }
 
@@ -545,4 +637,20 @@ class Hook : IXposedHookLoadPackage {
 
     private fun parse(hex: String?): Int? =
         hex?.takeIf { it.isNotBlank() }?.let { runCatching { Color.parseColor("#" + it.removePrefix("#")) }.getOrNull() }
+}
+
+// Draws a picture exactly where the ImageView had it, without adding a view to the card
+private class Backdrop(private val picture: Drawable, private val matrix: Matrix) : Drawable() {
+    override fun draw(canvas: Canvas) {
+        val saved = canvas.save()
+        canvas.concat(matrix)
+        picture.draw(canvas)
+        canvas.restoreToCount(saved)
+    }
+
+    override fun setAlpha(alpha: Int) {}
+    override fun setColorFilter(colorFilter: ColorFilter?) {}
+
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity() = PixelFormat.TRANSLUCENT
 }

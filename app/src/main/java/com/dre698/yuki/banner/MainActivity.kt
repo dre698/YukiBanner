@@ -45,6 +45,9 @@ class MainActivity : ComponentActivity() {
 
     internal var images by mutableIntStateOf(0)
 
+    // The slide shown in the preview
+    internal var slide by mutableIntStateOf(0)
+
     // One entry per finished drag or pinch, holding the values from before it
     internal val history = mutableStateListOf<Map<String, Int>>()
 

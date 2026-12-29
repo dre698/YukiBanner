@@ -3,8 +3,6 @@
 package com.dre698.yuki.banner
 
 import androidx.compose.ui.draw.clipToBounds
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -323,32 +321,6 @@ internal fun MainActivity.MoreTab() {
     Section("Presets") { Presets() }
     Section("Backup") { BackupSection() }
     Section("Reset") { ResetItem() }
-}
-
-@Composable
-internal fun MainActivity.Slideshow() {
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
-        if (uris.isNotEmpty()) {
-            var count = 0
-            uris.take(20).forEach { uri ->
-                runCatching {
-                    contentResolver.openInputStream(uri)!!.use { input ->
-                        File(filesDir, "slide_$count").outputStream().use { input.copyTo(it) }
-                    }
-                    count++
-                }
-            }
-            put("slideCount", count)
-            put("slideshow", count > 0)
-            images++
-        }
-    }
-    Item(onClick = { picker.launch("image/*") }) {
-        Header(Icons.Rounded.Add, "Choose slideshow images", "Up to 20, next one each time My Phone opens")
-    }
-    Reveal(bool("slideshow")) { Item(onClick = { put("slideshow", false); images++ }) {
-        Header(Icons.Rounded.Close, "Stop slideshow", "${int("slideCount")} images selected")
-    } }
 }
 
 @Composable
