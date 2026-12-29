@@ -22,18 +22,24 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -86,6 +92,20 @@ internal fun MainActivity.Slideshow() {
             }
             Toggle("slideShuffle", "Shuffle", "Random order", Icons.Rounded.Refresh)
         }
+        var asking by remember { mutableStateOf(false) }
+        Item(onClick = { asking = true }) { Header(Icons.Rounded.Delete, "Clear all slides", "Remove all $count images") }
+        if (asking) AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text("Clear all slides?") },
+            text = { Text("All slideshow images are removed.") },
+            confirmButton = {
+                TextButton({
+                    asking = false
+                    clearSlides()
+                }) { Text("Clear") }
+            },
+            dismissButton = { TextButton({ asking = false }) { Text("Cancel") } },
+        )
     }
 }
 
@@ -149,6 +169,14 @@ private fun MainActivity.moveSlide(from: Int, to: Int) {
     b.renameTo(a)
     tmp.renameTo(b)
     slide = to
+    images++
+}
+
+private fun MainActivity.clearSlides() {
+    repeat(MAX_SLIDES) { File(filesDir, "slide_$it").delete() }
+    put("slideCount", 0)
+    put("slideshow", false)
+    slide = 0
     images++
 }
 
