@@ -1,6 +1,6 @@
 # Yuki Banner
 
-LSPosed module that customizes the XOS banner in **Settings** (Infinix).
+LSPosed module that customizes the My Phone banner in **Settings** on Transsion OS (XOS, HiOS, itelOS).
 
 ## Screenshots
 
@@ -13,10 +13,25 @@ LSPosed module that customizes the XOS banner in **Settings** (Infinix).
 
 ## Features
 
-- Custom banner: image, GIF/WebP or MP4 video, with light/dark variants
-- Banner height, crop, opacity, scrim and text shadow
-- Move, resize, recolor or hide the logo and version text (drag on preview)
-- Custom texts and fonts
+**Banner**
+
+- Image, GIF/WebP or MP4 video (with optional sound), plus a separate dark mode image
+- Slideshow of up to 20 images: next one on each opening or on a timer, crossfade, shuffle, reorder
+- Height, crop and zoom (also by pinch and drag on the preview), corner radius
+- Blur, darken/lighten, opacity, edge scrims and vignette
+
+**Logo and text**
+
+- Stock, custom text, PNG or hidden logo
+- Edit or hide the version, "Based on Android" and "New version found" lines
+- Color (or matched to the banner), bold, italic, opacity, shadow, size and position per element
+- Customize or hide the Update button
+- Extra text, stickers and custom fonts
+
+**App**
+
+- Live preview with undo and redo
+- Material 3 Expressive UI colored from the banner
 - Presets, backup and restore
 
 ## Download
@@ -25,7 +40,7 @@ Get the latest signed APK from [Releases](https://github.com/dre698/YukiBanner/r
 
 ## Requirements
 
-- XOS 14 or newer (Android 14+); XOS 14 is untested
+- Transsion OS (XOS, HiOS, itelOS) 14 or newer (Android 14+)
 - LSPosed, with the Settings app in the module scope
 
 ## Build
